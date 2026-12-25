@@ -1,6 +1,6 @@
 """Street life, signs, vehicle animation and practical lights."""
 
-import bpy, random
+import bpy, math, random
 from math import sin, cos, pi, tau
 from mathutils import Vector
 import street as S
@@ -386,9 +386,10 @@ def flyby():
     orb(g, W.tail, (-7.762, 0, 2.357), (0.119, 0.119, 0.113))
     orb(g, S.led, (2.299, 0, -0.214), (0.19, 0.132, 0.146))
     finish(g, "Airframe", root)
+    # Bell 407 / AS350-class rotor speeds: ~408 RPM main (6.8 Hz), ~2160 RPM tail (36 Hz).
     for axis, center, radius, rate in [
-        (2, (0, 0, 1.935), 5.87, 5.25),
-        (1, (-7.49, -0.41, 1.18), 1.03, 18),
+        (2, (0, 0, 1.935), 5.87, 6.8),
+        (1, (-7.49, -0.41, 1.18), 1.03, 36.0),
     ]:
         g.box(W.black, 0, 0, 0, radius * 2, 0.031 * radius, 0.014 * radius)
         g.box(
@@ -410,12 +411,39 @@ def flyby():
                 for i in range(11)
             ],
         )
+    # Legal FAA NYC Class B transit altitude (~1,020 ft AGL, z = 325 m above vertical datum),
+    # cruising clear of Midtown rooftops and the 57th St supertalls at ~42 m/s (~82 kt)
+    # with physically nose-down forward-thrust pitch (-6 deg) and subtle air-pocket roll.
     animate(
         root,
         "location",
-        [(t, (267 + (t - 1.05) * 35, 18 + 1 * t, 64 - t * 0.2)) for t in range(11)],
+        [
+            (
+                t,
+                (
+                    267 + (t - 1.8) * 42.0,
+                    1320.0 + 3.5 * t,
+                    325.0 + 0.6 * math.sin(0.8 * t),
+                ),
+            )
+            for t in range(11)
+        ],
     )
-    root.rotation_euler = (0.142, 0.091, 0.11)
+    animate(
+        root,
+        "rotation_euler",
+        [
+            (
+                t,
+                (
+                    -0.042 + 0.012 * math.sin(1.1 * t),
+                    -0.105 + 0.008 * math.cos(0.9 * t),
+                    0.083,
+                ),
+            )
+            for t in range(11)
+        ],
+    )
 
 
 def shops():
