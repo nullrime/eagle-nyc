@@ -38,9 +38,17 @@ The file `osmmid` contains [OSM map JSON](https://api.openstreetmap.org/api/0.6/
 
 Save the [second OSM map extract](https://api.openstreetmap.org/api/0.6/map.json?bbox=-73.992,40.754,-73.979,40.764) as `osmsouth`.
 
+## Customer scan
+
+[Sig Piccolo Low Def](https://sketchfab.com/3d-models/sig-piccolo-low-def-0e27fc9592af46f6b82d2ce7255ef1d8) by [De Artis Digitale](https://sketchfab.com/ironivan), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [Objaverse](https://huggingface.co/datasets/allenai/objaverse) copy of the GLB records the author, source and license in its asset metadata. The performance is fictional. No endorsement is implied.
+
+- `data/lunch.jpg` is the embedded 1024 × 1024 texture.
+- `data/lunch.npz` is the adapted mesh, also distributed under CC BY 4.0. Joined and welded in Blender, reduced to 73,210 triangles, scaled to metres and trimmed at the soles. The left arm was removed below the sleeve and the side of the shirt reshaped and patched for a new pose. The arrays store signed XYZ in tenths of a millimetre, triangle vertex indices and per-corner UVs scaled by 65535.
+- These files are independent of `prepare.py`. Keep both alongside the city extracts. Include the attribution, license link and modification notice with reused assets or renders. For a video, the description can link here for source details.
+
 ## Portrait
 
-Save the [MakeHuman base mesh](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj) as `base.obj` when rebuilding. Its header records its [CC0 release](https://creativecommons.org/publicdomain/zero/1.0/) by Data Collection AB, Joel Palmius and Jonas Hauquier in 2020. The distributed `portrait.json.gz` contains only the head crop. Clothing, accessories, poses and hand geometry are procedural.
+Save the [MakeHuman base mesh](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj) as `base.obj` when rebuilding. Its header records its [CC0 release](https://creativecommons.org/publicdomain/zero/1.0/) by Data Collection AB, Joel Palmius and Jonas Hauquier in 2020. The distributed `portrait.json.gz` contains only the head crop. This crop belongs to the earlier procedural character study.
 
 ## Validation scope
 
