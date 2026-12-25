@@ -12,6 +12,12 @@ Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright
 
 ## Braking over West 57th Street
 
+[Watch at real speed, 3.4 s](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/realtime.mp4) · [Watch with the slow-motion ramp, 5 s](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/slow-motion.mp4)
+
+[![Wings flare and lift clear before the talons reach the food](braking.gif)](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/realtime.mp4)
+
+Both silent clips use the same Blender take at 15 sampled frames per second. The first selects frames by elapsed flight time. The second keeps the edit’s speed ramp. Watch the painted lane lines pass the taxi as the bird slows.
+
 At frame 404 the eagle is passing the yellow cab. By frame 431 both wings are out in front of the camera. The two 960 × 540 frames below show the flare before the playback speed changes.
 
 [![Overtaking the cab and braking toward the curb](braking.jpg)](braking.jpg)
