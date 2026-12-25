@@ -1,0 +1,37 @@
+# What the skyline represents
+
+The included layers are compact snapshots. Rendering reads them locally. Footprints, street paths, ponds and tower sections come from mapped data. The scene uses a flat ground plane, a local tangent projection and procedural materials. It cannot establish exact sight lines, property boundaries or real-world flight clearance.
+
+## NYC Open Data
+
+- [Building Footprints](https://data.cityofnewyork.us/d/5zhs-2jue) supplies 13,630 records. The extract covers 40.741 to 40.785 north and 74.000 to 73.952 west. In the build, 28 records lack a positive roof height or are marked for construction. Their BINs are in `excluded.json.gz`. The remaining records yield 13,602 footprint polygons. The renderer converts feet to metres and assumes a ground elevation of 17 m where a positive value is missing.
+- [Planimetric Hydrography](https://data.cityofnewyork.us/d/pjs3-c3z5) supplies the pond and lake outlines. [Forestry Tree Points](https://data.cityofnewyork.us/d/hn5i-inap) supplies 3,065 tree records marked Full. The park interior has sparse coverage, so additional foliage and tree sizes are procedural.
+- The city data files are `nyc-*.json.gz`, `water.json.gz`, `trees.json.gz` and `excluded.json.gz`. See [NYC terms](https://www.nyc.gov/home/terms-of-use.page).
+
+## OpenStreetMap
+
+© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The three `osm-*.json.gz` layers are offered under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). They contain 2,078 height-tagged building parts, 2,497 street and path lines, and 37 park polygons from a Midtown extract. Keep attribution with published renders. The exporter adds a credit to the last four seconds.
+
+At render time, `blocks.py` matches a part's mean vertex position to a city footprint and selects the taller candidate in overlaps. Buildings without reliable groups use extruded footprints. This matching can miss setbacks and introduce overlaps. A separate rule keeps the east podium at 432 Park from duplicating the full tower height. For the five landmarks the code caps the inferred base slab at 22 m above ground. The table shows the tallest modeled section relative to local ground, not the height above sea level.
+
+| Landmark | NYC BIN | Mapped height used |
+|---|---|---:|
+| Central Park Tower | 1090180 | 472 m |
+| 111 West 57th Street | 1023728 | 435 m |
+| One57 | 1088565 | 306 m |
+| 220 Central Park South | 1090184 | 290 m |
+| 432 Park Avenue | 1088817 | 425.5 m |
+
+The window pattern, lighting, structural trim, materials, atmospheric effects, tree species and wing motion are artistic choices. The skyline ends at the extract boundary. Camera checks cover the building volumes and exclude facade trim, tree crowns and moving wings.
+
+## Rebuilding the data
+
+Use `python3 prepare.py raw new-data` on an isolated copy. The input folder takes three gzipped Socrata JSON arrays and a plain OSM JSON map extract. The following table records the source parameters. Use the field in the second column as the first argument of Socrata's `within_box` with the four coordinates in the last column. The snapshot used a limit of 40,000. Check for truncation when refreshing.
+
+| Input | Dataset and spatial field | North, west, south, east |
+|---|---|---|
+| nyc.json.gz | 5zhs-2jue / the_geom | 40.785, -74.000, 40.741, -73.952 |
+| pjs3-c3z5.gz | pjs3-c3z5 / the_geom | 40.782, -73.986, 40.758, -73.959 |
+| trees.gz | hn5i-inap / location | 40.779, -73.985, 40.761, -73.966 |
+
+The file `osmmid` contains [OSM map JSON](https://api.openstreetmap.org/api/0.6/map.json?bbox=-73.986,40.759,-73.968,40.774) in west, south, east, north order. For repeated work use a local extract. Coordinates are transformed to metres from 40.766 N, 73.976 W and rotated to follow Manhattan's street grid. Reloaded source data may differ. Review new counts, BINs and tower estimates before replacing any files or changing tests.
