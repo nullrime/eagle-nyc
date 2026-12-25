@@ -1,71 +1,75 @@
 # Eagle NYC
 
-A 30-second eagle’s-eye flight from Central Park to Billionaires’ Row. The camera descends over the Pond, climbs past Central Park South and banks west along 57th Street. Blender Cycles renders geometry, feathers, light and motion. Python synthesizes the wind and wingbeats.
+A 20-second eagle’s-eye shot made in Blender Cycles. Start just inside Central Park, descend along Seventh Avenue, cross West 57th Street beside Carnegie Hall and snatch a hot dog from a passerby. The eagle climbs away above the traffic in a single continuous shot.
 
-![Flight over Central Park toward 57th Street](preview.jpg)
+![Low sample Blender test of the flight](preview.jpg)
 
-Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) and [NYC Open Data](https://data.cityofnewyork.us/d/5zhs-2jue). The OSM database layers in data/osm-* are available under ODbL 1.0. The terrain, facades and vegetation are interpretations. This is a cinematic reconstruction.
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) and [NYC Open Data](https://data.cityofnewyork.us/d/5zhs-2jue). The footprint and elevation data anchor the buildings. The facades, signs, people, helicopter, wet pavement and weather are modeled interpretations. See [data and limitations](DATA.md).
 
-## Quick start
+## Try it locally on an Apple Silicon Mac
 
-Download the repository, unzip it and install [Blender](https://www.blender.org/download/). No additional packages or API keys are needed. From the project folder run these commands on macOS or Linux. Windows users can replace `bash fly.command` with `.\fly.cmd`.
+Install the Apple Silicon build of [Blender](https://www.blender.org/download/). The scripts use Blender’s Python and the data in this repository. No API key, add-on or cloud account is required. The CPU test used Blender 4.3.2 on Linux. Metal performance depends on your Mac.
 
-```bash
-bash fly.command verify
-bash fly.command animatic
-bash fly.command preview
-bash fly.command bench --quality 4k
-```
-
-Check the low-resolution movie in `output/animatic/eagle-nyc.mp4` and the timing report in `output/4k/benchmark.txt` before starting the final render. The following command renders the full sequence and resumes if interrupted.
-
-```bash
-bash fly.command render --quality 4k
-```
-
-For the highest sample budget use `--quality master` for both the benchmark and render. The MP4 and 16-bit PNG sequence are saved under the chosen preset in `output/`.
-
-## Credits
-
-The mesh and node helpers in vendor/bl.py and camera matrix routine in flight.py are from [Zambrini’s Squirrel View](https://github.com/Zambrini/squirrel-view-opus-5-6/tree/58a137cf65fce8c2e81041c948b04234eba3e2e8). See [vendor/LICENSE](vendor/LICENSE).
-
-## Before spending a night on a render
-
-| Command | What to check |
-|---|---|
-| `verify` | Tests the camera at half-frame intervals, checks the five landmark elevations and rejects an approach within 2.5 m of a modeled building volume. No rendering. |
-| `check` | Five cheap stills at 480 × 270. Check the first view, the park, the approaching towers and the final turn. |
-| `animatic` | A 30-second motion proof at 448 × 252 and 6 fps. Check timing, direction, wing occlusion and audio. Expect noise and jerky motion. |
-| `preview` | Nine stills at 960 × 540 including the transition into the street canyon. |
-| `bench --quality 4k` | Four actual production frames. Check facade detail, denoising and the storage/time estimate. A full run reuses those frames. |
-| `scene` | Save an editable Blender scene for inspecting the camera path. |
-
-### Apple Silicon
-
-Use the Apple Silicon build of Blender. Run the following in Terminal from the extracted folder. The explicit Metal selector will stop if no Metal device is available. If you have already watched the motion proof, start with the benchmark.
+From the extracted repository folder in Terminal, run a motion test first.
 
 ```bash
 bash fly.command animatic --device metal
-bash fly.command bench --quality 4k --device metal
-cat output/4k/benchmark.txt
+open output/west57/20s/animatic/eagle-nyc.mp4
 ```
 
-A 10-hour budget for 900 frames allows 40 seconds per frame including overhead. A mean of 30 seconds per frame leaves roughly 2.5 hours of headroom. Thermal throttling, scene complexity and encoding can change the total. If the estimate is too high, benchmark `hd` before committing. For a sustained run on a plugged-in Mac with the lid open, use the following command only when ready.
+The test checks the route before rendering. It uses 448 × 252, 6 fps and three samples per pixel without motion blur. Use it to judge framing and timing. For cleaner stills of the crossing and pickup, run the following.
 
 ```bash
-caffeinate -i bash fly.command render --quality 4k --device metal
+bash fly.command preview --device metal --frames 334 432 469 481 490 556
 ```
 
-| Preset | Resolution | Adaptive sample cap | Noise threshold |
-|---|---|---:|---:|
-| hd | 1920 × 1080 | 96 | 0.021 |
-| 4k | 3840 × 2160 | 256 | 0.009 |
-| master | 3840 × 2160 | 768 | 0.004 |
+## Estimate the full render before starting it
 
-The preset is a cap. Cycles can stop sampling earlier. For a one-second test of the bank at final frame rate, run `bash fly.command render --quality 4k --start 751 --end 780`. This produces 30 reusable PNGs. The movie is assembled only when all 900 frames are present. To rebuild the MP4 from complete PNGs run `bash fly.command export --quality 4k`.
+```bash
+bash fly.command bench --device metal
+cat output/west57/20s/hd/benchmark.txt
+```
 
-Each frame is written to a temporary file before being renamed. On resume the renderer checks dimensions and the PNG end marker. The project keeps separate outputs for each preset and rejects mismatched code, data or Blender major/minor versions. Select a different output directory with `--out` for a new build. Keep enough free space for both the frames and MP4.
+This warms up Cycles, then times six actual production frames at the selected quality. It estimates the PNG storage and render time by weighting the stages of the shot. A completed benchmark leaves six reusable frames in the output folder. Setup, MP4 encoding, temperature and other applications can affect the total. The optional flag `--hourly 0.89` multiplies the estimate by an example hourly compute price. It does not rent hardware.
 
-### Scope and testing
+The default is 600 frames at 30 fps. At 10 seconds per frame the render takes about 1 hour 40 minutes. At 30 seconds it takes 5 hours, and at 60 seconds it takes 10 hours. If HD is too slow, benchmark again with `--quality quick`.
 
-[Map sources, landmark dimensions and accuracy limits](DATA.md) document how the city was built. The eagle viewpoint is an animated camera with articulated wings and a visible bill. It is an artistic interpretation of flight. The motion proof and H.264/AAC export were tested on Linux with Blender 4.3.2 and CPU rendering. Apple Metal and the full 4K run still need local benchmarking.
+| Preset | Resolution | Sample cap |
+|---|---|---:|
+| quick | 1280 × 720 | 32 |
+| hd (default) | 1920 × 1080 | 96 |
+| 4k | 3840 × 2160 | 256 |
+| master | 3840 × 2160 | 768 |
+
+After checking the stills and the estimate, keep the Mac plugged in and its lid open. Match the benchmark preset when rendering.
+
+```bash
+caffeinate -i bash fly.command render --device metal
+open output/west57/20s/hd/eagle-nyc.mp4
+```
+
+Repeat the render command to resume. Completed PNGs are kept. To test only the grab at production quality, add `--start 466 --end 495`. The MP4 is assembled after all frames are present. To export a complete HD sequence again, run `bash fly.command export`. If you change the code, data or Blender major/minor version, use a fresh output folder such as `--out take2`.
+
+## Flight timing
+
+| Screen time | Action |
+|---|---|
+| 0–3 s | Leave the park and pass a helicopter above Central Park South. |
+| 3–13 s | Descend along Seventh Avenue toward the intersection. |
+| 13.1 s | Cross West 57th Street. |
+| 16 s, frame 481 | The foot closes on the food while traveling forward. |
+| 17–20 s | Pull up past the cart and climb over the avenue. |
+
+The default path covers approximately 321 m. A cubic spline keeps velocity and acceleration continuous. The camera follows the bird’s head. A brief ramp to one-fifth playback speed shows the pickup without stopping the flight. The 20 seconds of screen time represent 18.4 seconds of motion. The descent peaks at about 74.5 km/h and the pickup is about 38.2 km/h. The [Alaska Department of Fish and Game](https://www.adfg.alaska.gov/index.cfm?adfg=baldeagle.main) describes a 20–30 mph fishing swoop. That is a comparison for the pickup speed. The flight is choreographed, with no aerodynamic or anatomical simulation of the catch.
+
+For an extended flight through Times Square, add `--seconds 90` to each command. The first 20 seconds follow the same route. The extension brings the total to 2,700 frames in a separate `90s` folder. Its benchmark uses eleven frames.
+
+## Other commands
+
+- `bash fly.command verify` checks both timelines, speeds, modeled support load, landmark elevations, pickup framing and camera clearance from the building volumes. It renders nothing.
+- `bash fly.command check` renders inexpensive keyframes. The built scene also samples feather clearance against simplified volumes for the customer’s head and torso.
+- `bash fly.command rush` renders a 640 × 360 movie at 30 fps. This takes longer than the animatic.
+- `bash fly.command scene` saves an editable Blender scene. Select camera view to inspect the route.
+- Linux users can omit `--device metal` to auto-detect a device. Windows users can replace `bash fly.command` with `.\fly.cmd`. To select a particular Blender installation, set `BLENDER` to its executable path.
+
+The mesh and node helpers in vendor/bl.py and camera matrix routine in flight.py come from [Zambrini’s Squirrel View](https://github.com/Zambrini/squirrel-view-opus-5-6/tree/58a137cf65fce8c2e81041c948b04234eba3e2e8). See [vendor/LICENSE](vendor/LICENSE). The character uses a cropped CC0 [MakeHuman head mesh](DATA.md#portrait). Python synthesizes the wind, wingbeats, rotor and street sounds.

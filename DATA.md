@@ -10,7 +10,7 @@ The included layers are compact snapshots. Rendering reads them locally. Footpri
 
 ## OpenStreetMap
 
-© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The three `osm-*.json.gz` layers are offered under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). They contain 2,078 height-tagged building parts, 2,497 street and path lines, and 37 park polygons from a Midtown extract. Keep attribution with published renders. The exporter adds a credit to the last four seconds.
+© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The four `osm-*.json.gz` layers are offered under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). They contain 2,078 height-tagged building parts, 2,497 street and path lines and 37 park polygons from the first Midtown extract. The southern supplement provides 921 ways whose first point lies beyond 690 m along the local avenue axis. The extracts overlap. The hero intersection and avenue use dedicated road geometry. Keep attribution with published renders. The exporter adds a credit to the last four seconds.
 
 At render time, `blocks.py` matches a part's mean vertex position to a city footprint and selects the taller candidate in overlaps. Buildings without reliable groups use extruded footprints. This matching can miss setbacks and introduce overlaps. A separate rule keeps the east podium at 432 Park from duplicating the full tower height. For the five landmarks the code caps the inferred base slab at 22 m above ground. The table shows the tallest modeled section relative to local ground, not the height above sea level.
 
@@ -26,7 +26,7 @@ The window pattern, lighting, structural trim, materials, atmospheric effects, t
 
 ## Rebuilding the data
 
-Use `python3 prepare.py raw new-data` on an isolated copy. The input folder takes three gzipped Socrata JSON arrays and a plain OSM JSON map extract. The following table records the source parameters. Use the field in the second column as the first argument of Socrata's `within_box` with the four coordinates in the last column. The snapshot used a limit of 40,000. Check for truncation when refreshing.
+Use `python3 prepare.py raw new-data` on an isolated copy. The input folder takes three gzipped Socrata JSON arrays, two plain OSM map extracts and the MakeHuman mesh described below. The following table records the source parameters. Use the field in the second column as the first argument of Socrata's `within_box` with the four coordinates in the last column. The snapshot used a limit of 40,000. Check for truncation when refreshing.
 
 | Input | Dataset and spatial field | North, west, south, east |
 |---|---|---|
@@ -35,3 +35,13 @@ Use `python3 prepare.py raw new-data` on an isolated copy. The input folder take
 | trees.gz | hn5i-inap / location | 40.779, -73.985, 40.761, -73.966 |
 
 The file `osmmid` contains [OSM map JSON](https://api.openstreetmap.org/api/0.6/map.json?bbox=-73.986,40.759,-73.968,40.774) in west, south, east, north order. For repeated work use a local extract. Coordinates are transformed to metres from 40.766 N, 73.976 W and rotated to follow Manhattan's street grid. Reloaded source data may differ. Review new counts, BINs and tower estimates before replacing any files or changing tests.
+
+Save the [second OSM map extract](https://api.openstreetmap.org/api/0.6/map.json?bbox=-73.992,40.754,-73.979,40.764) as `osmsouth`.
+
+## Portrait
+
+Save the [MakeHuman base mesh](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj) as `base.obj` when rebuilding. Its header records its [CC0 release](https://creativecommons.org/publicdomain/zero/1.0/) by Data Collection AB, Joel Palmius and Jonas Hauquier in 2020. The distributed `portrait.json.gz` contains only the head crop. Clothing, accessories, poses and hand geometry are procedural.
+
+## Validation scope
+
+The building test samples the eye every half frame and treats nearby extrusions as solids. The feather test samples key poses beside the customer using two spherical bounds. These tests do not check every vehicle, street fixture, body part or tree. The support load is the norm of the required acceleration after subtracting gravity, divided by standard gravity. The route assumes still air. No wing-force solver, wind field or drag model is used.
