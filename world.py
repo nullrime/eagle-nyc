@@ -202,6 +202,81 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
         inputs["Coat Weight"] = 0.92
         inputs["Coat Roughness"] = 0.06
         inputs["Coat IOR"] = 1.55
+    if mode == "grilled":
+        inputs["Coat Weight"] = 0.38
+        inputs["Coat Roughness"] = 0.14
+        inputs["Coat IOR"] = 1.46
+        inputs["Subsurface Weight"] = 0.08
+        inputs["Subsurface Scale"] = 0.005
+        inputs["Subsurface Radius"] = (1.0, 0.25, 0.12)
+    if mode == "roll":
+        inputs["Subsurface Weight"] = 0.12
+        inputs["Subsurface Scale"] = 0.006
+        inputs["Subsurface Radius"] = (1.0, 0.55, 0.22)
+        inputs["Sheen Weight"] = 0.14
+        inputs["Sheen Roughness"] = 0.65
+    if name == "Tarsus":
+        scutes = n.n(
+            "ShaderNodeTexVoronoi",
+            {"Vector": vec, "Scale": 260.0},
+            feature="DISTANCE_TO_EDGE",
+        ).outputs["Distance"]
+        scute_h = n.rng(scutes, 0.0, 0.22, 0.0, 1.0, True)
+        inputs["Base Color"] = n.mix(
+            scute_h, (*(i * 0.42 for i in c), 1), (*(i * 1.12 for i in c), 1)
+        )
+        inputs["Roughness"] = n.rng(scute_h, 0.0, 1.0, 0.52, 0.28)
+        inputs["Coat Weight"] = 0.22
+        inputs["Coat Roughness"] = 0.20
+        inputs["Subsurface Weight"] = 0.08
+        inputs["Subsurface Scale"] = 0.004
+        inputs["Subsurface Radius"] = (1.0, 0.55, 0.14)
+        normal = n.n(
+            "ShaderNodeBump",
+            {"Height": scute_h, "Distance": 0.0009, "Strength": 0.72},
+        )
+    if name == "Horn":
+        ridge = noise(1.0, n.scl(vec, (42.0, 42.0, 6.0)), d=4)
+        inputs["Roughness"] = n.rng(ridge, 0.20, 0.80, 0.14, 0.28, True)
+        inputs["Coat Weight"] = 0.58
+        inputs["Coat Roughness"] = 0.10
+        inputs["Coat IOR"] = 1.54
+        normal = n.n(
+            "ShaderNodeBump",
+            {"Height": ridge, "Distance": 0.0004, "Strength": 0.35},
+        )
+    if name == "Mustard":
+        seed_n = noise(380, d=3)
+        inputs["Coat Weight"] = 0.52
+        inputs["Coat Roughness"] = 0.12
+        normal = n.n(
+            "ShaderNodeBump",
+            {"Height": seed_n, "Distance": 0.0003, "Strength": 0.25},
+        )
+    if name in ("Canary vinyl", "Blue vinyl"):
+        weave = noise(180, d=3)
+        damp = noise(3.5, d=4)
+        inputs["Roughness"] = n.rng(damp, 0.25, 0.75, 0.24, 0.46, True)
+        inputs["Coat Weight"] = n.rng(damp, 0.25, 0.75, 0.35, 0.08, True)
+        inputs["Coat Roughness"] = 0.16
+        inputs["Sheen Weight"] = 0.18
+        normal = n.n(
+            "ShaderNodeBump",
+            {"Height": weave, "Distance": 0.0005, "Strength": 0.28},
+        )
+    if name == "Awning":
+        cloth = noise(220, d=3)
+        inputs["Roughness"] = 0.78
+        inputs["Sheen Weight"] = 0.45
+        inputs["Sheen Roughness"] = 0.55
+        normal = n.n(
+            "ShaderNodeBump",
+            {"Height": cloth, "Distance": 0.0008, "Strength": 0.38},
+        )
+    if name in ("Aged bronze", "Dark patina"):
+        patina = noise(14, d=4)
+        inputs["Roughness"] = n.rng(patina, 0.20, 0.80, rough * 0.75, min(0.85, rough * 1.45), True)
+        inputs["Base Color"] = n.hsv(base, v=n.rng(patina, 0.20, 0.80, 0.78, 1.15))
     if name == "Cart • steel":
         inputs["Anisotropic"] = 0.82
         inputs["Anisotropic Rotation"] = 0.25
@@ -330,7 +405,7 @@ def palette():
     asphalt = solid("Asphalt", (0.032, 0.036, 0.044), mode="wet")
     black = solid("Carbon", (0.009, 0.013, 0.018))
     paint = solid("Ivory", (0.81, 0.8, 0.69), mode="roadpaint")
-    gold = solid("Yellow cab", (0.96, 0.43, 0.009), 0.22, 0.45)
+    gold = solid("Yellow cab", (0.96, 0.43, 0.009), 0.18, 0.08, mode="auto")
     glass = solid("Sky glass", (0.012, 0.024, 0.032), 0.045, 0.0, mode="glass")
     glass2 = solid("Silver glass", (0.038, 0.055, 0.068), 0.05, 0.0, mode="glass")
     red = solid("Vermilion", (0.59, 0.032, 0.01), 0.31, 0.38)
