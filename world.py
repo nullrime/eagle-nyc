@@ -692,26 +692,41 @@ def light(sc):
     env = n.mix(glow, env, (1.0, 0.56, 0.20, 1), "ADD")
     n.n(
         "ShaderNodeOutputWorld",
-        {"Surface": n.n("ShaderNodeBackground", {"Color": env, "Strength": 0.66})},
+        {"Surface": n.n("ShaderNodeBackground", {"Color": env, "Strength": 1.08})},
     )
     data = bpy.data.lights.new("Raking sun", "SUN")
-    data.energy = 6.2
-    data.angle = 0.022
-    data.color = (1.0, 0.68, 0.40)
+    data.energy = 5.4
+    data.angle = 0.058
+    data.color = (1.0, 0.72, 0.46)
     sun = obj(data)
     sun.rotation_euler = direction.to_track_quat("Z", "Y").to_euler()
+    # Physical overcast post-rain aerial perspective via zero-noise Mist pass
+    sc.view_layers[0].use_pass_mist = True
+    world.mist_settings.use_mist = True
+    world.mist_settings.start = 75.0
+    world.mist_settings.depth = 980.0
+    world.mist_settings.falloff = "QUADRATIC"
     sc.use_nodes = True
     comp = sc.node_tree
     comp.nodes.clear()
     render_layers = comp.nodes.new("CompositorNodeRLayers")
+    mist_scale = comp.nodes.new("CompositorNodeMath")
+    mist_scale.operation = "MULTIPLY"
+    mist_scale.inputs[1].default_value = 0.34
+    comp.links.new(render_layers.outputs["Mist"], mist_scale.inputs[0])
+    haze = comp.nodes.new("CompositorNodeMixRGB")
+    haze.blend_type = "MIX"
+    haze.inputs[2].default_value = (0.42, 0.47, 0.54, 1.0)
+    comp.links.new(mist_scale.outputs["Value"], haze.inputs["Fac"])
+    comp.links.new(render_layers.outputs["Image"], haze.inputs[1])
     glare = comp.nodes.new("CompositorNodeGlare")
     glare.glare_type = "FOG_GLOW"
     glare.quality = "MEDIUM"
-    glare.threshold = 2.2
+    glare.threshold = 2.0
     glare.size = 7
     glare.mix = -0.78
     composite = comp.nodes.new("CompositorNodeComposite")
-    comp.links.new(render_layers.outputs["Image"], glare.inputs["Image"])
+    comp.links.new(haze.outputs["Image"], glare.inputs["Image"])
     comp.links.new(glare.outputs["Image"], composite.inputs["Image"])
 
 
