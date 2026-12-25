@@ -1,11 +1,26 @@
 """Invoke with Blender in background mode. See README.md."""
 
-import bpy, sys, os, time, argparse, hashlib, shutil
+import bpy, sys, os, time, argparse, hashlib, shutil, subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 from flight import FPS, DURATION, mixdown
+
+GATE_FRAMES = [334, 404, 431, 461, 481, 484]
+
+
+def build_id_sources():
+    py = sorted(
+        [*ROOT.glob("*.py"), *(ROOT / "vendor").glob("*.py")],
+        key=lambda p: p.relative_to(ROOT).as_posix(),
+    )
+    return [
+        *py,
+        ROOT / "data" / "lunch.jpg",
+        ROOT / "data" / "lunch.npz",
+        *sorted((ROOT / "data").glob("*.gz"), key=lambda p: p.name),
+    ]
 
 
 p = argparse.ArgumentParser()
@@ -14,6 +29,7 @@ p.add_argument(
     choices=[
         "check",
         "preview",
+        "gate",
         "bench",
         "render",
         "export",
@@ -69,13 +85,14 @@ spec = {
     "master": (3840, 768, 0.004),
     "review": (480, 8, 0.061),
     "preview": (960, 16, 0.061),
+    "gate": (960, 16, 0.061),
     "animatic": (448, 3, 0.3),
     "rush": (640, 12, 0.1),
     "check": (480, 4, 0.13),
 }
 preset = (
     args.mode
-    if args.mode in ("preview", "check", "animatic", "review", "rush")
+    if args.mode in ("preview", "gate", "check", "animatic", "review", "rush")
     else args.quality
 )
 w, samples, thresh = spec[preset]
@@ -159,7 +176,9 @@ def init():
     r.image_settings.file_format = "PNG"
     r.image_settings.color_mode = "RGB"
     r.image_settings.color_depth = (
-        "8" if preset in ("check", "preview", "animatic", "review", "rush") else "16"
+        "8"
+        if preset in ("check", "preview", "gate", "animatic", "review", "rush")
+        else "16"
     )
     r.image_settings.compression = 18
     sc.view_settings.view_transform = "AgX"
@@ -252,8 +271,55 @@ def export():
     log("Ready", out / "eagle-nyc.mp4")
 
 
+def gate_contact(ids):
+    ids = list(ids)
+    if len(ids) != 6:
+        log(f"Skipping gate-contact.jpg ({len(ids)} frames, need 6)")
+        return
+    if shutil.which("ffmpeg") is None:
+        log("ffmpeg not on PATH; skipping gate-contact.jpg")
+        return
+    paths = [frame(i) for i in ids]
+    if not all(valid(p) for p in paths):
+        log("Not all gate frames ready; skipping gate-contact.jpg")
+        return
+    dest = out / "gate-contact.jpg"
+    labels = [
+        f"[{n}]drawtext=text='{i}':x=24:y=h-th-24:fontsize=42:"
+        f"fontcolor=white:borderw=3:bordercolor=black[v{n}]"
+        for n, i in enumerate(ids)
+    ]
+    filt = (
+        ";".join(labels)
+        + ";[v0][v1][v2]hstack=inputs=3[top];"
+        + "[v3][v4][v5]hstack=inputs=3[bot];"
+        + "[top][bot]vstack"
+    )
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-hide_banner",
+        "-loglevel",
+        "error",
+        *[a for p in paths for a in ("-i", str(p))],
+        "-filter_complex",
+        filt,
+        "-frames:v",
+        "1",
+        "-q:v",
+        "2",
+        str(dest),
+    ]
+    try:
+        subprocess.run(cmd, check=True, capture_output=True)
+    except (OSError, subprocess.CalledProcessError) as err:
+        log("Could not build gate-contact.jpg:", err)
+        return
+    log("Ready", dest)
+
+
 def main():
-    if args.mode in ("verify", "animatic", "review", "rush", "bench", "render"):
+    if args.mode in ("verify", "animatic", "review", "rush", "bench", "render", "gate"):
         from verify import check
 
         check()
@@ -263,28 +329,7 @@ def main():
         verify_pickup()
         return
     ver = hashlib.sha256(
-        b"".join(
-            (ROOT / i).read_bytes()
-            for i in [
-                "world.py",
-                "surfaces.py",
-                "hall.py",
-                "plumage.py",
-                "street.py",
-                "action.py",
-                "customer.py",
-                "data/lunch.jpg",
-                "data/lunch.npz",
-                "timing.py",
-                "extras.py",
-                "vehicles.py",
-                "flight.py",
-                "vendor/bl.py",
-                "run.py",
-                "blocks.py",
-                *sorted((ROOT / "data").glob("*.gz")),
-            ]
-        )
+        b"".join(path.read_bytes() for path in build_id_sources())
         + str(bpy.app.version[:2]).encode()
     ).hexdigest()
     marker = out / "build-id"
@@ -330,6 +375,7 @@ def main():
         + extra,
         "preview": [1, 26, 141, 336, 392, 438, 453, 463, 477, 481, 490, 540, 600]
         + extra,
+        "gate": GATE_FRAMES,
         "bench": [26, 156, 334, 432, 481, 556] + extra,
     }.get(args.mode, range(args.start, args.end + 1))
     if args.mode == "bench":
@@ -379,6 +425,8 @@ def main():
             result += f"Estimated compute charge at {args.hourly}/h: {args.hourly * hrs:.2f} before storage, setup and taxes.\n"
         (out / "benchmark.txt").write_text(result)
         log(result)
+    if args.mode == "gate":
+        gate_contact(ids)
     if args.mode in ("animatic", "review", "rush", "render") and all(
         valid(frame(i)) for i in shots
     ):
