@@ -10,27 +10,32 @@ This 448 × 252 motion test uses 145 distinct Blender frames. The camera approac
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) and [NYC Open Data](https://data.cityofnewyork.us/d/5zhs-2jue). The footprint and elevation data anchor the buildings. The facades, signs, people, helicopter, wet pavement and weather are modeled interpretations. See [data and limitations](DATA.md).
 
-## The pickup
+## Just before the first bite
 
-![The close pass on Seventh Avenue](pickup.gif)
+The man watches his food as he lifts it toward his mouth. When he finally sees the eagle, the talons are already closing. The eagle flies off with the hot dog. The empty tray stays in his hand.
 
-The shirt, face and jeans come from [Sig Piccolo Low Def](https://sketchfab.com/3d-models/sig-piccolo-low-def-0e27fc9592af46f6b82d2ce7255ef1d8) by [De Artis Digitale](https://sketchfab.com/ironivan), adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [source and changes](DATA.md#customer-scan).
+[![The snatch on Seventh Avenue](pickup.gif)](theft.jpg)
 
-Both hands were in pockets in the scan. The Blender script builds a new arm, watch and gripping fingers for the tray. The customer looks up, lifts his brows and leans away. These movements are hand-keyed. Fine facial detail is limited by the scan’s single 1024 × 1024 texture. The background pedestrians still use simplified geometry.
-
-### What changed
-
-The earlier character is on the left. The right shows the scanned customer under the same camera and lights.
-
-![Two versions of the customer in a controlled lighting test](customer.jpg)
+[Three moments from the motion test](theft.jpg) · [Earlier HD tests and shutter comparison](hd/README.md)
 
 ### Through the eagle’s eyes
 
-Frames 461 and 481 use the actual flight camera, motion blur and 16 samples per pixel at 960 × 540. The first shows his reaction. The second catches the talon reaching the food two-thirds of a second later. The stills and video have been denoised and sharpened for viewing.
+These 960 × 540 previews show the lift at frame 461 and the empty tray at frame 484. The camera uses motion blur with a shorter exposure for the close pass. Both stills were rendered at 16 samples per pixel and denoised using the albedo and normal passes.
 
-![Two rendered frames showing the approach and the pickup](contact.jpg)
+[![The customer raising his lunch and the eagle flying off with it](contact.jpg)](contact.jpg)
 
-To inspect his face, posture and hand without rendering the flight, run `bash fly.command preview --frames 451 461 466 481 --out pickup`. A separate output folder keeps earlier renders intact.
+The [three full HD stills](hd/README.md) record the previous version, where the man held the tray out. The new shot uses a 0.09-frame shutter around the snatch and returns to 0.385 frames during the climb. To check the revised action without rendering the entire flight, run one of these commands.
+
+```bash
+bash fly.command preview --frames 461 481 484 --out first-bite
+bash fly.command render --quality hd --frames 461 481 484 --out first-bite
+```
+
+### Character and motion
+
+The shirt, face and jeans come from [Sig Piccolo Low Def](https://sketchfab.com/3d-models/sig-piccolo-low-def-0e27fc9592af46f6b82d2ce7255ef1d8) by [De Artis Digitale](https://sketchfab.com/ironivan), adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [source and changes](DATA.md#customer-scan).
+
+The original scan had both hands in pockets. The new elbow and wrist follow the tray using a two-bone arm rig. The lift, late glance, jaw movement and recoil are hand-animated. Facial detail is limited by the scan’s single 1024 × 1024 texture. The [earlier character study](customer.jpg) compares the original model and the scan under the same lighting. Background pedestrians still use simplified geometry.
 
 ## Try it locally on an Apple Silicon Mac
 
@@ -84,7 +89,8 @@ Repeat the render command to resume. Completed PNGs are kept. To test only the g
 | 0–3 s | Leave the park and pass a helicopter above Central Park South. |
 | 3–13 s | Descend along Seventh Avenue toward the intersection. |
 | 13.1 s | Cross West 57th Street. |
-| 16 s, frame 481 | The foot closes on the food while traveling forward. |
+| 14.33–16 s | The customer lifts the hot dog 34 cm toward his mouth. |
+| 16 s, frame 481 | The eagle takes the food and leaves the paper tray. |
 | 17–20 s | Pull up past the cart and climb over the avenue. |
 
 The default path covers approximately 321 m. A cubic spline keeps velocity and acceleration continuous. The camera follows the bird’s head. A brief ramp to one-fifth playback speed shows the pickup without stopping the flight. The 20 seconds of screen time represent 18.4 seconds of motion. The descent peaks at about 74.5 km/h and the pickup is about 38.2 km/h. The [Alaska Department of Fish and Game](https://www.adfg.alaska.gov/index.cfm?adfg=baldeagle.main) describes a 20–30 mph fishing swoop. That is a comparison for the pickup speed. The flight is choreographed, with no aerodynamic or anatomical simulation of the catch.
@@ -93,7 +99,7 @@ For an extended flight through Times Square, add `--seconds 90` to each command.
 
 ## Other commands
 
-- `bash fly.command verify` checks both timelines, speeds, modeled support load, landmark elevations, pickup framing and camera clearance from the building volumes. It also checks the customer’s planted feet over 114 frames, checks grip alignment at frame 481 and tests the four toes against the hand mesh at every frame from 471 through 491. It renders nothing.
+- `bash fly.command verify` checks both timelines, speeds, modeled support load, landmark elevations, pickup framing and camera clearance from the building volumes. It also checks the customer’s planted feet over 114 frames, checks arm lengths, the lift, grip alignment at frame 481 and separation from the tray and tests the four toes against the hand mesh at every frame from 471 through 491. It renders nothing.
 - `bash fly.command check` renders inexpensive keyframes. The built scene also samples feather clearance against simplified volumes for the customer’s head and torso.
 - `bash fly.command rush` renders a 640 × 360 movie at 30 fps. This takes longer than the animatic.
 - `bash fly.command scene` saves an editable Blender scene. Select camera view to inspect the route.
