@@ -97,15 +97,24 @@ def finish(n, mode, p, c):
             n.rng(ju, 0.489, 0.5, 0, 0.78, True),
             n.rng(jv, 0.489, 0.5, 0, 0.78, True),
         )
-        puddle_n = n.noise(n.scl(p, (0.95, 0.72, 1)), 0.88, 5, 0.58)
-        dry = n.rng(puddle_n, 0.36, 0.62, 0, 1, True)
-        base = mix((0.128, 0.125, 0.122), (0.271, 0.26, 0.243), dry)
-        base = n.hsv(base, v=n.rng(fine, 0.2, 0.77, 0.42, 1.33))
-        h = n.m("SUBTRACT", n.m("MULTIPLY", fine, n.rng(dry, 0, 1, 0.12, 1.0)), edge)
+        broad = n.noise(n.scl(p, (0.55, 0.38, 1)), 0.45, 4, 0.52)
+        detail = n.noise(n.scl(p, (1.1, 0.85, 1)), 1.45, 5, 0.55)
+        damp_field = n.m("MULTIPLY_ADD", detail, 0.32, n.m("MULTIPLY", broad, 0.68))
+        dry = n.rng(damp_field, 0.24, 0.78, 0, 1, True)
+        base = n.ramp(
+            dry,
+            [
+                (0.0, (0.145, 0.142, 0.138)),
+                (0.45, (0.205, 0.198, 0.190)),
+                (1.0, (0.268, 0.258, 0.242)),
+            ],
+        )
+        base = n.hsv(base, v=n.rng(fine, 0.2, 0.77, 0.48, 1.26))
+        h = n.m("SUBTRACT", n.m("MULTIPLY", fine, n.rng(dry, 0, 1, 0.18, 1.0)), edge)
         return (
             n.mix(edge, base, (0.018, 0.014, 0.012, 1)),
-            n.rng(dry, 0, 1, 0.08, 0.64),
-            n.bump(h, 0.0055, 0.52),
+            n.rng(dry, 0, 1, 0.10, 0.68),
+            n.bump(h, 0.0052, 0.50),
         )
     if mode == "knit":
         az = n.m("ARCTAN2", n.m("SUBTRACT", v, 0.016), n.m("SUBTRACT", u, 0.009))
