@@ -57,9 +57,20 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
         is_ground = n.m("MULTIPLY", vert, n.m("LESS_THAN", z_agl, 4.8))
         is_upper = n.m("MULTIPLY", vert, n.m("GREATER_THAN", z_agl, 4.8))
 
-        # Architectural window opening with real structural piers & floor spandrels
-        half_w = U(0.30, 0.39)
-        half_h = U(0.24, 0.32)
+        # Three distinct Midtown NYC typologies so neighboring towers vary:
+        # punched pre-war masonry, post-war ribbon-window, and glass curtain wall.
+        style = U(0.0, 1.0) if name != "432 Park • grid" else 0.2
+        is_curtain = style >= 0.78
+        is_ribbon = 0.45 <= style < 0.78
+        if is_curtain:
+            half_w = U(0.44, 0.475)
+            half_h = U(0.36, 0.42)
+        elif is_ribbon:
+            half_w = U(0.41, 0.46)
+            half_h = U(0.22, 0.28)
+        else:
+            half_w = U(0.25, 0.32)
+            half_h = U(0.26, 0.33)
         up_mask = n.m(
             "MULTIPLY",
             is_upper,
@@ -139,7 +150,37 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
         sf_tint = n.mix(sf_val, (0.008, 0.009, 0.010, 1), (0.024, 0.022, 0.019, 1))
         win_tint = n.mix(is_ground, tint, sf_tint)
 
-        # Weathered masonry / spandrel / dark ground-floor granite base
+        # Projecting stone sill & lintel bands on punched/ribbon masonry facades
+        in_x = n.m("LESS_THAN", n.m("ABSOLUTE", n.m("SUBTRACT", a, 0.5)), min(0.49, half_w + 0.04))
+        sill_band = n.m(
+            "MULTIPLY",
+            is_upper,
+            n.m(
+                "MULTIPLY",
+                in_x,
+                n.m(
+                    "MULTIPLY",
+                    n.m("GREATER_THAN", z, 0.55 - half_h - 0.055),
+                    n.m("LESS_THAN", z, 0.55 - half_h),
+                ),
+            ),
+        )
+        lintel_band = n.m(
+            "MULTIPLY",
+            is_upper,
+            n.m(
+                "MULTIPLY",
+                in_x,
+                n.m(
+                    "MULTIPLY",
+                    n.m("GREATER_THAN", z, 0.55 + half_h),
+                    n.m("LESS_THAN", z, 0.55 + half_h + 0.06),
+                ),
+            ),
+        )
+        trim_band = 0.0 if is_curtain else n.m("MAXIMUM", sill_band, lintel_band)
+
+        # Weathered masonry / curtain-wall spandrel / dark ground-floor granite base
         stain = n.noise(n.scl(vec, (1.0, 1.0, 0.11)), 0.85, 4)
         sill_grime = n.rng(z, 0.78, 1.0, 0.0, 0.28, True)
         base = n.hsv(
@@ -150,17 +191,26 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
                 n.m("SUBTRACT", 1.0, sill_grime),
             ),
         )
+        if is_curtain:
+            base = n.mix(is_upper, base, (0.018, 0.028, 0.038, 1))
+        else:
+            base = n.mix(sill_band, base, n.hsv(base, v=1.18))
+            base = n.mix(lintel_band, base, n.hsv(base, v=0.72))
         ground_stone = n.hsv(base, v=0.34)
         base = n.mix(is_ground, base, ground_stone)
         base = n.mix(sf_frieze, base, (0.024, 0.026, 0.030, 1))
         base = n.mix(mask, base, win_tint)
-        base = n.mix(frame, base, (0.034, 0.035, 0.038, 1))
+        frame_col = (0.14, 0.15, 0.17, 1) if is_curtain else (0.034, 0.035, 0.038, 1)
+        base = n.mix(frame, base, frame_col)
 
-        # Roughness: weathered masonry (0.60–0.85), polished ground granite (0.34), crisp glass (0.03)
-        up_rough = n.rng(stain, 0.25, 0.75, 0.60, 0.85, True)
+        # Roughness: curtain-wall spandrel glass (0.08) vs weathered masonry (0.60–0.85)
+        if is_curtain:
+            up_rough = n.rng(stain, 0.25, 0.75, 0.06, 0.14, True)
+        else:
+            up_rough = n.rng(stain, 0.25, 0.75, 0.60, 0.85, True)
         wall_rough = n.m("MULTIPLY_ADD", is_ground, n.m("SUBTRACT", 0.34, up_rough), up_rough)
         rough = n.m("MULTIPLY_ADD", glass_mask, n.m("SUBTRACT", 0.030, wall_rough), wall_rough)
-        metal = n.rng(frame, 0, 1, 0.02, 0.45)
+        metal = n.rng(frame, 0, 1, 0.12 if is_curtain else 0.02, 0.78 if is_curtain else 0.45)
 
         # Physically Fresnel-attenuated daytime interior lighting: at grazing
         # canyon angles, sky/street reflection dominates; straight-on views see
@@ -200,17 +250,18 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
         )
         glow = n.mix(is_ground, up_glow, sf_glow)
 
-        # Architectural bump: recessed window bays, raised mullions, masonry grit, and subtle pane warp
+        # Architectural bump: deep recessed window reveals, projecting sills/lintels, mullions & pane warp
         masonry_h = n.m("MULTIPLY", n.m("SUBTRACT", 1.0, mask), noise(18.0, d=4))
         pane_warp = n.m("MULTIPLY", glass_mask, n.m("MULTIPLY", noise(0.45, d=2), 0.12))
+        trim_h = 0.0 if is_curtain else n.m("MULTIPLY", trim_band, 0.85)
         facade_h = n.m(
             "ADD",
-            n.m("ADD", masonry_h, n.m("MULTIPLY", frame, 0.50)),
-            n.m("SUBTRACT", pane_warp, n.m("MULTIPLY", glass_mask, 0.72)),
+            n.m("ADD", n.m("ADD", masonry_h, trim_h), n.m("MULTIPLY", frame, 0.58)),
+            n.m("SUBTRACT", pane_warp, n.m("MULTIPLY", glass_mask, 0.95)),
         )
         normal = n.n(
             "ShaderNodeBump",
-            {"Height": facade_h, "Distance": 0.036, "Strength": 0.72},
+            {"Height": facade_h, "Distance": 0.058, "Strength": 0.84},
         )
     if mode in ("stone", "deck", "plume"):
         f = noise(1.8 if mode != "plume" else 135)
