@@ -247,14 +247,16 @@ def crowd():
     for i in range(480):
         y = U(1019, 1158)
         visitor(U(288, 309), y)
-    for x, y in [
-        (260.63, 242.66),
-        (261.73, 238.92),
-        (260.39, 235.98),
-        (261.11, 230.86),
-        (261.38, 251),
+    # Keep the queue beside the cart, clear of the customer's outline.
+    # Orient the first two people toward the counter.
+    for x, y, heading in [
+        (260.16, 241.56, 1.3),
+        (260.19, 239.26, 2.77),
+        (260.39, 235.98, 2.95),
+        (261.11, 230.86, 3.38),
+        (261.38, 251, 0.51),
     ]:
-        visitor(x, y, 0.51)
+        visitor(x, y, heading)
     scatter("Avenue • crowds", models, pos, rot, scales, index)
     for i, (y, s, t) in enumerate(
         [
