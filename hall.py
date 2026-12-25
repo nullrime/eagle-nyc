@@ -11,6 +11,8 @@ def hardware(g, x, j, r, h, signs):
     plaque = W.solid("Opal lettering", (0.94, 0.73, 0.45), 0.34, emit=0.9)
     interior = W.solid("Vestibule", (0.036, 0.024, 0.019), 0.26, 0.24)
     amber = W.solid("Sconce glass", (0.92, 0.44, 0.144), 0.27, emit=3.45)
+    # Granite doorway threshold step nosing + recessed bronze entrance bay
+    g.box(S.curb_granite, x, -0.28, 0.045, 3.16, 0.34, 0.09)
     # Mullions, recessed panels, brass door rails and kick plates.
     g.box(frame, x, -0.209, 2.52, 3.06, 0.062, 0.5)
     g.box(interior, x, -0.234, 1.11, 2.98, 0.039, 2.22)
@@ -60,6 +62,8 @@ def hardware(g, x, j, r, h, signs):
     # Light boxes and sconce cages sit on the piers between successive bays.
     if j:
         col = x - 2.55
+        g.box(S.stone, col, -0.18, 0.38, 1.18, 0.18, 0.76)
+        g.box(S.stone, col, -0.20, 3.38, 1.24, 0.22, 0.18)
         g.box(frame, col, -0.229, 1.549, 0.986, 0.192, 1.507)
         g.box(bronze, col, -0.329, 1.549, 0.931, 0.031, 1.451)
         color = [S.red, S.green, S.navy, W.black][j % 4]
