@@ -1,6 +1,6 @@
 """Hero action at West 57th Street. Local lengths in metres."""
 
-import bpy, random
+import bpy, bmesh, random
 import numpy as np
 from math import sin, cos, pi, tau
 from mathutils import Vector, Matrix
@@ -26,6 +26,16 @@ def finish(g, name, root=None, smooth=True):
     o = g.done(name)
     o.parent = root
     if smooth:
+        # Batch emits independent face corners for hard-surface scenery.
+        # Weld only these organic meshes so normals flow across adjacent faces.
+        bm = bmesh.new()
+        try:
+            bm.from_mesh(o.data)
+            bmesh.ops.remove_doubles(bm, verts=bm.verts[:], dist=0.000002)
+            bm.to_mesh(o.data)
+        finally:
+            bm.free()
+        o.data.update()
         o.data.polygons.foreach_set("use_smooth", np.ones(len(o.data.polygons), bool))
     return o
 
