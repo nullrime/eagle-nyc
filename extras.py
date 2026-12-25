@@ -29,8 +29,10 @@ def light(p, target, power, size, rgb):
 def illuminate():
     light((263, 234.5, 19), (262.65, 238, 16), 284, 2.45, (1, 0.79, 0.55))
     light((261.95, 239, 17.4), (262.7, 237, 16.3), 130, 1.4, (1, 0.49, 0.21))
-    for y in range(85, 1390, 75):
-        light((274, y, 46), (274, y, 15), 29000, 38, (0.71, 0.82, 1))
+    # High-altitude overcast sky fill well above foreground/midground rooflines
+    # (prevents any horizontal area-light plane cutoff across building facades).
+    for y in range(95, 1390, 95):
+        light((274, y, 225), (274, y, 15), 16000, 68, (0.76, 0.84, 0.96))
 
 
 def pedestrian(style, walking=False):
