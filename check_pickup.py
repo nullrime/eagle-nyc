@@ -143,3 +143,65 @@ def check_traffic(sc):
     print(
         f"Taxi • max wheel travel error over both playback ramps {max_slip * 1000:.3f} mm"
     )
+
+    check_wings(sc)
+
+
+def check_wings(sc):
+    """Test animated feathers against nearby obstacles on the approach and exit."""
+    import street
+    import world
+
+    sc.frame_end = 600
+    world.eagle(sc)
+    street.paving()
+    street.cart()
+    objects = bpy.data.objects
+    wings = [objects[n + " primaries"] for n in ("Left", "Right")]
+    deps = bpy.context.evaluated_depsgraph_get()
+
+    def tree(o):
+        mesh = o.evaluated_get(deps).data
+        transform = o.matrix_world.copy()
+        return BVHTree.FromPolygons(
+            [transform @ v.co for v in mesh.vertices],
+            [p.vertices[:] for p in mesh.polygons],
+        )
+
+    static = [
+        tree(objects[n])
+        for n in (
+            "Wet street • crosswalks and signal heads",
+            "Lunch cart • stainless and vinyl",
+        )
+    ]
+    cars = [
+        o
+        for o in sc.objects
+        if o.type == "MESH"
+        and o.animation_data
+        and o.data.name in {"Taxi", "Sedan", "Crossover"}
+    ]
+    # Conservative boxes include mirrors, the cab light and a small allowance
+    # for the avenue's heading. Test proximity to all moving lanes.
+    closest = float("inf")
+    for frame in range(361, 571):
+        sc.frame_set(frame)
+        p = sc.camera.location
+        for o in cars:
+            d = o.location - p
+            gap = Vector(
+                (max(0, abs(d.x) - 1.15), max(0, abs(d.y) - 2.46), max(0, -d.z - 1.96))
+            ).length
+            closest = min(closest, gap)
+        # Mesh tests are only needed locally near the pole and the cart.
+        if abs(p.y - 226.1) < 1.9 or abs(p.y - 241.27) < 3.0:
+            for wing in wings:
+                feathers = tree(wing)
+                for solid in static:
+                    assert not solid.overlap(feathers), (frame, wing.name)
+    # The longest primary reaches less than 1.6 m from the camera.
+    assert closest > 1.6
+    print(
+        f"Street • minimum eye distance to moving car boxes {closest:.2f} m, no sampled wing contacts with pole or cart"
+    )

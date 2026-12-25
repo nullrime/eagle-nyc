@@ -10,6 +10,12 @@ This 448 × 252 motion test uses 145 distinct Blender frames. The camera approac
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) and [NYC Open Data](https://data.cityofnewyork.us/d/5zhs-2jue). The footprint and elevation data anchor the buildings. The facades, signs, people, helicopter, wet pavement and weather are modeled interpretations. See [data and limitations](DATA.md).
 
+## Braking over West 57th Street
+
+At frame 404 the eagle is passing the yellow cab. By frame 431 both wings are out in front of the camera. The two 960 × 540 frames below show the flare before the playback speed changes.
+
+[![Overtaking the cab and braking toward the curb](braking.jpg)](braking.jpg)
+
 ## Just before the first bite
 
 The man watches his food as he lifts it toward his mouth. When he finally sees the eagle, the talons are already closing. The eagle flies off with the hot dog. The empty tray stays in his hand.
@@ -95,14 +101,15 @@ Repeat the render command to resume. Completed PNGs are kept. To test only the g
 
 The default path covers approximately 321 m. A cubic spline keeps velocity and acceleration continuous. The camera follows the bird’s head. The descent peaks at about 74.5 km/h. The bird slows from 48.5 km/h at 14 s to 35.5 km/h at contact, then accelerates into the climb. The wings bank with the body while the head tracks the food. They sweep forward and fan the primaries as the required braking force rises, then fold up for clearance.
 
-Playback slows from 14.75 s to 15.25 s, holds at 20% speed through 16.75 s, and returns to real time by 17.25 s. Contact is at 16 s on screen (frame 481). The 20 seconds of screen time represent 18.4 seconds of motion.  
+Playback slows from 14.75 s to 15.25 s, holds at 20% speed through 16.75 s, and returns to real time by 17.25 s. Contact is at 16 s on screen (frame 481). The 20 seconds of screen time represent 18.4 seconds of motion.
+
 The [Alaska Department of Fish and Game](https://www.adfg.alaska.gov/index.cfm?adfg=baldeagle.main) describes a 20–30 mph fishing swoop. That is a comparison for the pickup speed. The flight is choreographed, with no aerodynamic or anatomical simulation of the catch.
 
 ### Traffic
 
 The avenue has four moving lanes. Taxis, sedans and crossovers run at 5.75–8.35 m/s (21–30 km/h). Each pair of wheels rotates by the distance traveled divided by the rolling radius of 0.34 m. The car bodies, wheels and camera share the same playback ramp. The cars on the cross streets wait at the lights. These are modeled vehicles on fixed paths. They have no suspension or driver simulation.
 
-`bash fly.command verify` checks the approach, the hand and talons, then evaluates both axles of the nearest moving taxi at every frame from 421 to 541. The test compares wheel travel with road distance and checks that the car follows the scene clock.
+`bash fly.command verify` checks the approach, the hand and talons, then evaluates both axles of the nearest moving taxi at every frame from 421 to 541. The test compares wheel travel with road distance and checks that the car follows the scene clock. It also checks the camera against moving car bounds from frames 361–570 and tests the animated wings for intersections near the West 57th Street signal and the cart.
 
 ### Longer route
 
