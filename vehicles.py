@@ -385,7 +385,7 @@ def road_crown_roll(x, y):
     return -atan2(dz, 2.0 * half_track)
 
 
-def drive(model, pair, offset, y0, speed, keys):
+def drive(model, pair, offset, y0, speed, keys, modulate=False):
     car, axles = instance(model, pair)
     slope = S.mid(1) - S.mid(0)
     yaw = -atan(slope)
@@ -394,14 +394,21 @@ def drive(model, pair, offset, y0, speed, keys):
     car.rotation_euler.y = roll
     cos_r = max(cos(roll), 1e-6)
     phase = (y0 * 0.17 + offset * 2.3) % tau
+    mod_amp, mod_w = 0.58, 0.44
     axle_ys = [axle.location.y for axle in axles]
     # Share one exact travel distance between both axles and translation.
     # Negative rotation around X cancels +Y velocity at the contact patch.
     for frame, t in keys:
-        travel = t * speed
+        if modulate:
+            travel = speed * t + mod_amp * (sin(mod_w * t + phase) - sin(phase)) / mod_w
+            accel = mod_amp * mod_w * cos(mod_w * t + phase)
+        else:
+            travel = t * speed
+            accel = 0.0
         y = y0 + travel / hypot(1, slope)
         if frame > 1:
             heave, pitch = suspension(y, speed, phase)
+            pitch -= 0.011 * accel
         else:
             heave, pitch = 0.0, 0.0
         x = S.mid(y) + offset
@@ -443,10 +450,13 @@ def traffic():
     rand = random.Random(221)
     models, pair = fleet()
     # Dense keys through the hero window; every frame on the two speed ramps.
+    # Early 6-frame samples so wide city shots get full crown & suspension.
     frames = sorted(
         {
             -2,
+            1,
             DURATION * FPS + 6,
+            *range(1, 390, 6),
             *range(390, 549, 3),
             *range(443, 460),
             *range(503, 521),
@@ -457,9 +467,9 @@ def traffic():
     for lane, (dx, speed, anchor) in enumerate(
         [
             (-3.77, 6.6, 137.6),
-            (0, 7.85, 109.0),
-            (3.77, 8.35, 134.0),
-            (7.5, 5.75, 118.0),
+            (0, 8.45, 97.5),
+            (3.77, 7.15, 146.5),
+            (7.5, 6.1, 112.0),
         ]
     ):
         y = anchor
@@ -472,10 +482,11 @@ def traffic():
             queue.append(y)
             y += rand.uniform(14, 35)
         for i, y in enumerate(queue):
+            hero_taxi = not lane and not i
             model = (
-                models[0] if not lane and not i else rand.choice(models + models[:2])
+                models[0] if hero_taxi else rand.choice(models + models[:2])
             )
-            drive(model, pair, dx, y, speed, keys)
+            drive(model, pair, dx, y, speed, keys, modulate=not hero_taxi)
 
     # Cross streets wait at the light, clear of the striped crossings.
     for y in S.CROSS[:13]:
@@ -483,10 +494,8 @@ def traffic():
             gap = 17.8 + rand.random()
             for i in range(rand.randint(2, 5)):
                 car, _ = instance(rand.choice(models), pair)
-                car.location = (
-                    S.mid(y) + d * gap,
-                    y + d * (4 if y == 211 else 2.1),
-                    14.85,
-                )
-                car.rotation_euler.z = d * pi / 2
+                cx = S.mid(y) + d * gap
+                cy = y + d * (4 if y == 211 else 2.1)
+                car.location = (cx, cy, S.ground_z(cx, cy))
+                car.rotation_euler.z = d * pi / 2 + rand.uniform(-0.022, 0.022)
                 gap += rand.uniform(5.85, 8.7)

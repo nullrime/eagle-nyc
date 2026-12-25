@@ -268,7 +268,7 @@ def pose(t):
         bank_rate = (bank - path(t - dt)[5]) / dt
     # Physically damped Midtown canyon crosswind & wing-flare buffet (frames 334-431),
     # cleanly tapered to zero before the 461-484 focus lock.
-    canyon_env = ease(t, 10.6, 11.4) * (1.0 - ease(t, 14.55, 14.92))
+    canyon_env = (0.55 + 0.45 * ease(t, 10.6, 11.4)) * (1.0 - ease(t, 14.55, 14.92))
     flare_brake = ease(t, 12.95, 13.94) * ease(info["resistance"], 0.3, 5.15)
     buffet = q_scale * np.array(
         [0.014 * wind[0], 0.009 * wind[1], 0.011 * wind[2] + 0.018 * cos(3.2 * t)]
@@ -473,16 +473,16 @@ def mixdown(file, seconds=DURATION):
         0.6,
     )
     add((0.047 * hiss(116) + 0.013 * hiss(1450)) * env(14, 3), -0.55)
-    # Four-blade flyby, stereo Doppler and rotor wash over the park.
-    phase = 2 * pi * (21 * t - 1.6 * np.log(np.cosh(1.5 * (t - cue(1.05)))))
+    # Distant high-altitude Midtown helicopter transit (~1,020 ft AGL, 6.8 Hz 4-blade BPF).
+    phase = 2 * pi * (27.2 * t - 0.45 * np.log(np.cosh(0.65 * (t - cue(1.8)))))
     add(
-        env(1.05, 1.28)
+        env(1.8, 2.4)
         * (
-            0.035 * np.sin(phase * 3)
-            + 0.037 * np.sin(phase * 5)
-            + 0.07 * hiss(270) * (0.58 + 0.42 * np.cos(phase)) ** 4
+            0.013 * np.sin(phase * 3)
+            + 0.011 * np.sin(phase * 5)
+            + 0.024 * hiss(185) * (0.62 + 0.38 * np.cos(phase)) ** 4
         ),
-        np.tanh((t - cue(1.05)) * 0.86),
+        np.tanh((t - cue(1.8)) * 0.42),
     )
     add(
         0.047 * hiss(4600) * env(GRAB + 0.014, 0.14)
