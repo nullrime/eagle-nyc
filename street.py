@@ -1,4 +1,4 @@
-"""Set dressing in the street grid. +Y follows Seventh Avenue south."""
+"""Real-scale NYC DOT street corridor & Carnegie Hall set dressing. +Y follows Seventh Avenue south."""
 
 import random, bpy
 from math import sin, cos, pi, tau
@@ -11,6 +11,32 @@ import action
 R = random.Random(1942)
 U = R.uniform
 choice = R.choice
+
+# Real NYC DOT Seventh Avenue Midtown cross-section (metres)
+ROAD_WIDTH = 18.288       # 60 ft curb-to-curb roadway
+HALF_ROAD = ROAD_WIDTH / 2.0  # 9.144 m
+CURB_HEIGHT = 0.152       # 6 in standard NYC granite/steel-faced curb reveal
+CURB_WIDTH = 0.18         # 7 in granite curbstone top width
+SIDEWALK_WIDTH = 6.096    # 20 ft NYC avenue sidewalk
+FLAG_SIZE = 1.524         # 5 ft standard NYC concrete sidewalk flag
+FLAG_GAP = 0.014          # Expansion joint reveal between flags
+ROAD_CROWN_Z = 14.841     # Roadway crown elevation (matches vehicles.ROAD)
+GUTTER_DROP = 0.063       # ~1.4% cross-slope drop to curb gutter (14.778 m -> 15.2 cm curb to 14.93 m)
+GUTTER_Z = ROAD_CROWN_Z - GUTTER_DROP
+
+
+def road_z(dx):
+    """Parabolic roadway crown elevation at lateral offset dx from avenue centerline."""
+    f = min(1.0, abs(dx) / HALF_ROAD)
+    return ROAD_CROWN_Z - GUTTER_DROP * (f * f)
+
+
+def ground_z(x, y):
+    """Exact local surface elevation (m) at world (x, y) along 7th Ave corridor."""
+    dx = x - mid(y)
+    if abs(dx) <= HALF_ROAD:
+        return road_z(dx)
+    return GROUND
 
 
 def text(s, x, y, z, height, m, angle=0, parent=None):
@@ -29,33 +55,25 @@ def text(s, x, y, z, height, m, angle=0, parent=None):
 
 
 def palette():
-    global \
-        street, \
-        paver, \
-        signal, \
-        sign, \
-        brick, \
-        stone, \
-        led, \
-        warm, \
-        metal, \
-        green, \
-        yellow, \
-        red, \
-        navy
-    street = solid("After rain", (0.04, 0.04, 0.05), mode="wet")
+    global street, paver, curb_granite, joint_dark, tactile_yellow, signal, sign, brick, stone, plinth, led, warm, metal, green, yellow, red, navy, hydrant_silver
+    street = solid("After rain", (0.036, 0.038, 0.045), mode="wet")
     paver = solid("Sidewalk", (0.31, 0.292, 0.265), 0.37, mode="walk")
+    curb_granite = solid("Granite curb", (0.36, 0.345, 0.325), 0.42, mode="stone")
+    joint_dark = solid("Tar seam", (0.015, 0.015, 0.017), 0.62)
+    tactile_yellow = solid("ADA dome", (0.86, 0.62, 0.04), 0.48)
     signal = solid("Signal green", (0.015, 1, 0.36), emit=3)
     sign = solid("Street green", (0.006, 0.107, 0.041), 0.34)
     brick = solid("Roman brick", (0.37, 0.118, 0.053), mode="brick")
     stone = solid("Terra cotta", (0.56, 0.318, 0.183), mode="stone")
+    plinth = solid("Carnegie granite", (0.28, 0.26, 0.24), 0.44, mode="stone")
     led = solid("Cool letters", (0.86, 0.95, 1), emit=2)
     warm = solid("Incandescent", (1, 0.691, 0.34), emit=3)
-    metal = solid("Cart • steel", (0.37, 0.413, 0.48), 0.24, 0.81)
+    metal = solid("Cart • steel", (0.42, 0.455, 0.51), 0.20, 0.88)
     green = solid("Dark patina", (0.031, 0.084, 0.063), 0.38, 0.46)
     yellow = solid("Canary vinyl", (0.97, 0.523, 0.003), 0.39)
     red = solid("Awning", (0.44, 0.018, 0.009), 0.58)
     navy = solid("Blue vinyl", (0.009, 0.065, 0.37), 0.42)
+    hydrant_silver = solid("Hydrant silver", (0.62, 0.64, 0.67), 0.28, 0.82)
 
 
 def mid(y):
@@ -84,68 +102,238 @@ CROSS = [
 ]
 
 
+def _crowned_road_strip(g, X_a, y_a, X_b, y_b, strips=8):
+    """Build a parabolic-crowned roadway segment between y_a and y_b."""
+    xs = [-HALF_ROAD + ROAD_WIDTH * i / strips for i in range(strips + 1)]
+    for i in range(strips):
+        x0, x1 = xs[i], xs[i + 1]
+        z0, z1 = road_z(x0), road_z(x1)
+        g.face(
+            street,
+            (X_a + x0, y_a, z0),
+            (X_a + x1, y_a, z1),
+            (X_b + x1, y_b, z1),
+            (X_b + x0, y_b, z0),
+        )
+
+
+def _storm_grate(g, x, y, side):
+    """NYC DOT cast-iron curb catch basin & slotted drainage grate."""
+    gx = x + side * (HALF_ROAD - 0.36)
+    gz = GUTTER_Z + 0.004
+    g.box(W.black, gx, y, gz - 0.004, 0.66, 1.06, 0.012)
+    g.box(W.steel, gx, y, gz, 0.62, 1.02, 0.010)
+    for k in range(-4, 5):
+        g.box(W.black, gx, y + k * 0.105, gz + 0.004, 0.50, 0.042, 0.012)
+    # Curb inlet hood
+    g.box(W.steel, x + side * (HALF_ROAD + 0.02), y, GUTTER_Z + 0.08, 0.08, 1.06, 0.14)
+
+
+def _fire_hydrant(g, x, y):
+    """Standard NYC cast-iron fire hydrant (~0.82 m tall)."""
+    z = GROUND
+    g.rod(W.black, (x, y, z), (x, y, z + 0.12), 0.135, 10, 0.115)
+    g.rod(W.black, (x, y, z + 0.12), (x, y, z + 0.62), 0.105, 10, 0.098)
+    g.rod(hydrant_silver, (x, y, z + 0.62), (x, y, z + 0.74), 0.118, 10, 0.095)
+    g.rod(hydrant_silver, (x, y, z + 0.74), (x, y, z + 0.81), 0.068, 8, 0.032)
+    # Main pumper nozzle & side cap
+    g.rod(W.black, (x - 0.14, y, z + 0.44), (x + 0.14, y, z + 0.44), 0.056, 8)
+    g.rod(hydrant_silver, (x, y - 0.13, z + 0.44), (x, y + 0.13, z + 0.44), 0.048, 8)
+
+
+def _subway_railing(g, x, y0, y1):
+    """Classic NYC green cast-iron subway entrance railing along sidewalk edge."""
+    z = GROUND
+    length = y1 - y0
+    ym = 0.5 * (y0 + y1)
+    # Concrete curb knee-wall
+    g.box(curb_granite, x, ym, z + 0.11, 0.20, length, 0.22)
+    # Top & mid rails
+    g.rod(green, (x, y0, z + 1.04), (x, y1, z + 1.04), 0.032, 8)
+    g.rod(green, (x, y0, z + 0.90), (x, y1, z + 0.90), 0.022, 8)
+    g.rod(green, (x, y0, z + 0.28), (x, y1, z + 0.28), 0.022, 8)
+    # Corner newel posts + balusters
+    n_posts = max(2, int(length / 1.4))
+    for i in range(n_posts + 1):
+        py = y0 + length * i / n_posts
+        r = 0.042 if i in (0, n_posts) else 0.024
+        g.rod(green, (x, py, z + 0.20), (x, py, z + 1.08), r, 8)
+    # Subtle green globe lantern at street-side entrance post
+    g.rod(green, (x, y0, z + 1.08), (x, y0, z + 2.35), 0.038, 8, 0.028)
+    g.rod(signal, (x, y0, z + 2.35), (x, y0, z + 2.62), 0.145, 10, 0.145)
+
+
 def paving():
     g = Batch()
     for a, b in zip(CROSS, CROSS[1:]):
-        X = mid(a)
-        g.box(street, X, (a + b) / 2, 14.821, 19.2, b - a, 0.04)
+        Xa, Xb = mid(a), mid(b)
+        X = Xa
+        # Crowned asphalt roadway (real 18.29 m curb-to-curb width)
+        _crowned_road_strip(g, Xa, a, Xb, b, strips=8)
+        # Longitudinal asphalt tar/paving seams between travel lanes
+        for seam_x in (-6.0, -3.05, 0.0, 3.05, 6.0):
+            sz = road_z(seam_x) + 0.002
+            g.box(joint_dark, X + seam_x, (a + b) / 2, sz, 0.035, b - a, 0.003)
+
+        # Sidewalk flags (1.524 m x 1.524 m NYC standard) + 15.2 cm granite/steel-faced curbs
         for k in (-1, 1):
             margin = 14 if a == 211 else 9
-            for y in range(a + margin, b - (13 if b == 211 else 8), 2):
-                g.box(paver, X + k * 12.32, y + 0.98, 14.82, 5.48, 1.963, 0.22)
-                g.box(W.concrete, X + k * 9.59, y + 0.98, 14.831, 0.25, 1.974, 0.25)
-        for j in [-5.65, -1.89, 1.89, 5.65]:
-            for y in range(a + 16, b - 14, 8):
-                g.box(W.paint, X + j, y, 14.847, 0.106, 3.8, 0.009)
+            y_start = a + margin
+            y_end = b - (13 if b == 211 else 8)
+            block_len = y_end - y_start
+            if block_len <= 0:
+                continue
+            # Dark expansion-joint sub-base beneath sidewalk flags
+            g.box(
+                joint_dark,
+                X + k * (HALF_ROAD + SIDEWALK_WIDTH / 2),
+                (y_start + y_end) / 2,
+                GROUND - 0.115,
+                SIDEWALK_WIDTH,
+                block_len,
+                0.21,
+            )
+            # Granite curbstone with 15.2 cm reveal above gutter + steel curb-edge strip
+            curb_cx = X + k * (HALF_ROAD + CURB_WIDTH / 2)
+            g.box(
+                curb_granite,
+                curb_cx,
+                (y_start + y_end) / 2,
+                (GUTTER_Z + GROUND) / 2,
+                CURB_WIDTH,
+                block_len,
+                CURB_HEIGHT,
+            )
+            # Steel curb-facing lip on roadway edge
+            g.box(
+                W.steel,
+                X + k * (HALF_ROAD + 0.012),
+                (y_start + y_end) / 2,
+                GROUND - 0.025,
+                0.024,
+                block_len,
+                0.05,
+            )
+            # Concrete flags along block (3 rows across sidewalk width)
+            y = y_start
+            while y + 0.4 < y_end:
+                flen = min(FLAG_SIZE, y_end - y)
+                cy = y + flen / 2
+                for col in range(4):
+                    fx = (
+                        X
+                        + k * (HALF_ROAD + CURB_WIDTH + (col + 0.5) * (SIDEWALK_WIDTH - CURB_WIDTH) / 4)
+                    )
+                    fw = (SIDEWALK_WIDTH - CURB_WIDTH) / 4 - FLAG_GAP
+                    g.box(paver, fx, cy, GROUND - 0.015, fw, flen - FLAG_GAP, 0.03)
+                y += FLAG_SIZE
+
+            # ADA pedestrian tactile warning pads at both block ends
+            for ramp_y in (y_start + 0.55, y_end - 0.55):
+                rx = X + k * (HALF_ROAD + 0.72)
+                g.box(tactile_yellow, rx, ramp_y, GROUND + 0.004, 0.62, 1.18, 0.008)
+
+            # Storm catch basins near corners
+            _storm_grate(g, X, y_start + 2.6, k)
+            _storm_grate(g, X, y_end - 2.6, k)
+
+            # Cast-iron NYC fire hydrant on east/west sidewalk near intersection (clear of eagle)
+            if a in (123, 297, 376, 455) and k == -1:
+                _fire_hydrant(g, X + k * (HALF_ROAD + 0.75), y_start + 4.8)
+
+        # Real NYC DOT 4 southbound travel lanes (3.05 m inner, 3.35 m outer)
+        # Dashed lane dividers at -3.05, 0.0, +3.05 (10 ft dash, 30 ft cycle -> 3.05 m / 9.14 m)
+        for j in (-3.05, 0.0, 3.05):
+            lz = road_z(j) + 0.004
+            y = a + 16.0
+            while y < b - 14.0:
+                g.box(W.paint, X + j, y, lz, 0.102, 3.05, 0.005)
+                y += 9.14
+        # Curbside parking/shoulder dashed line at +/- 6.10 m
+        for j in (-6.10, 6.10):
+            lz = road_z(j) + 0.004
+            y = a + 18.0
+            while y < b - 16.0:
+                g.box(W.paint, X + j, y, lz, 0.102, 2.4, 0.004)
+                y += 10.0
+
+        # ConEd cast-iron utility manholes with recessed iron ring collars
         for y in range(a + 19, b - 11, 23):
-            g.rod(W.black, (X + 3, y, 14.844), (X + 3, y, 14.856), 0.375, 18)
-            g.rod(W.steel, (X + 3, y, 14.855), (X + 3, y, 14.859), 0.324, 18)
-        for offset in range(0, 2):
-            s = (-1, 1)[offset]
+            mx = X + 2.85
+            mz = road_z(2.85)
+            g.rod(joint_dark, (mx, y, mz - 0.002), (mx, y, mz + 0.005), 0.44, 18)
+            g.rod(W.black, (mx, y, mz + 0.001), (mx, y, mz + 0.007), 0.375, 18)
+            g.rod(W.steel, (mx, y, mz + 0.005), (mx, y, mz + 0.009), 0.324, 18)
+
+        # Continental NYC crosswalks (0.61 m bars @ 1.22 m pitch, 3.05 m long) + 0.46 m stop bars
+        for s in (-1, 1):
             rd = a if s == 1 else b
             cy = rd + s * (11.2 if rd == 211 else 6.6)
-            for x in range(-9, 10):
-                g.box(W.paint, X + x, cy, 14.86, 0.52, 3.33, 0.012)
-            g.box(W.paint, X, cy + 3.1 * s, 14.86, 18, 0.34, 0.012)
+            for idx in range(-7, 8):
+                cx_off = idx * 1.18
+                cz = road_z(cx_off) + 0.005
+                g.box(W.paint, X + cx_off, cy, cz, 0.61, 3.05, 0.006)
+            # Stop bar upstream of crosswalk
+            stop_y = cy + 3.05 * s
+            for seg in range(-4, 5):
+                sx = seg * 1.85
+                g.box(W.paint, X + sx, stop_y, road_z(sx) + 0.005, 1.85, 0.46, 0.006)
+
+    # Cross streets & NYC DOT Type M-2 traffic signal assemblies
     for i, y in enumerate(CROSS):
         X = mid(y)
-        g.box(street, X, y, 14.815, 355, 19.6 if y == 211 else 10, 0.07)
+        cross_w = 19.6 if y == 211 else 10.4
+        g.box(street, X, y, ROAD_CROWN_Z - 0.028, 355, cross_w, 0.055)
         for s in [-1, 1]:
             cy = y + (15.1 if y == 211 else 9.5)
             x = X + s * 10.54
-            g.rod(green, (x, cy, 14.91), (x, cy, 21.32), 0.108, 10, 0.065)
-            g.rod(green, (x, cy, 21.24), (x - s * 5.2, cy, 21.24), 0.072)
-            g.rod(green, (x, cy, 20.41), (x - s * 2, cy, 21.24), 0.043)
-            g.box(yellow, x - s * 5, cy, 20.59, 0.48, 0.42, 1.28)
+            # Fluted cast-iron octagonal base + tapered NYC DOT M-2 mast pole
+            g.rod(green, (x, cy, GROUND), (x, cy, GROUND + 0.72), 0.165, 8, 0.125)
+            g.rod(green, (x, cy, GROUND + 0.72), (x, cy, 21.32), 0.106, 10, 0.065)
+            # Mast arm + diagonal gusset strut
+            g.rod(green, (x, cy, 21.24), (x - s * 5.2, cy, 21.24), 0.072, 8)
+            g.rod(green, (x, cy, 20.41), (x - s * 2.0, cy, 21.24), 0.043, 6)
+            # Main 3-aspect traffic signal head + visors
+            g.box(yellow, x - s * 5, cy, 20.59, 0.44, 0.38, 1.24)
             for j in range(3):
+                lz = 20.21 + j * 0.376
                 g.rod(
                     signal if j == 0 else W.black,
-                    (x - s * 5, cy - 0.2, 20.21 + j * 0.376),
-                    (x - s * 5, cy - 0.27, 20.21 + j * 0.376),
-                    0.15,
+                    (x - s * 5, cy - 0.19, lz),
+                    (x - s * 5, cy - 0.25, lz),
+                    0.145,
                     12,
                 )
-            g.box(sign, x, cy - 0.125, 18.42, 2.24, 0.09, 0.455)
-            text("W " + str(59 - i) + " St", x, cy - 0.191, 18.42, 0.372, led)
-            g.box(sign, x - s * 0.13, cy, 18.91, 0.094, 1.96, 0.417)
-            text("7 Av", x - s * 0.196, cy, 18.91, 0.37, led, -s * pi / 2)
-            g.box(yellow, x, cy, 17.42, 0.47, 0.47, 0.61)
-            g.box(W.black, x, cy - 0.24, 17.42, 0.418, 0.08, 0.51)
+                # Hood visor above each lens
+                g.box(yellow, x - s * 5, cy - 0.26, lz + 0.135, 0.30, 0.16, 0.028)
+            # Street name blades (NYC green + white reflective lettering)
+            g.box(sign, x, cy - 0.125, 18.42, 2.24, 0.075, 0.455)
+            text("W " + str(59 - i) + " St", x, cy - 0.185, 18.42, 0.372, led)
+            g.box(sign, x - s * 0.13, cy, 18.91, 0.075, 1.96, 0.417)
+            text("7 Av", x - s * 0.188, cy, 18.91, 0.37, led, -s * pi / 2)
+            # Pedestrian Walk/Don't Walk countdown housing
+            g.box(yellow, x, cy, 17.42, 0.45, 0.43, 0.58)
+            g.box(W.black, x, cy - 0.22, 17.42, 0.39, 0.06, 0.48)
             for j in range(4):
                 g.box(
-                    W.tail, x - 0.092 + 0.056 * j, cy - 0.286, 17.44, 0.029, 0.02, 0.205
+                    W.tail, x - 0.092 + 0.056 * j, cy - 0.26, 17.44, 0.028, 0.02, 0.205
                 )
-    # Row of cast-iron lights
+
+    # 57th St - 7th Ave subway station entrance railing on west sidewalk south of W 57th
+    _subway_railing(g, mid(230) - HALF_ROAD - 4.4, 232.0, 239.0)
+
+    # Row of NYC Type B cast-iron streetlamps
     for s in [-1, 1]:
         for y in range(62, 1321, 28):
             if min(abs(y - v) for v in CROSS) < 14 or 223 < y < 255:
                 continue
             x = mid(y) + s * 10.13
-            g.rod(green, (x, y, 14.9), (x, y, 15.77), 0.181, 8, 0.121)
-            g.rod(green, (x, y, 15.7), (x, y, 22.17), 0.099, 8, 0.06)
-            g.rod(green, (x, y, 22.17), (x - s * 2.6, y, 22.84), 0.063)
+            g.rod(green, (x, y, GROUND), (x, y, GROUND + 0.87), 0.181, 8, 0.118)
+            g.rod(green, (x, y, GROUND + 0.85), (x, y, 22.17), 0.096, 10, 0.058)
+            g.rod(green, (x, y, 22.17), (x - s * 2.6, y, 22.84), 0.060, 8)
             g.box(green, x - s * 2.6, y, 22.81, 0.94, 0.46, 0.17)
             g.box(warm, x - s * 2.6, y, 22.7, 0.76, 0.35, 0.08)
+
     g.done("Wet street • crosswalks and signal heads")
 
 
@@ -162,18 +350,25 @@ def carnegie():
         n = round(width / 5.1)
         d = width / n
         g.box(brick, width / 2, 0.27, 20, width, 0.72, 40)
-        for z, h in [
-            (1, 0.17),
-            (4.9, 0.55),
-            (7.2, 0.22),
-            (8, 0.37),
-            (15.6, 0.39),
-            (21, 0.49),
-            (25.9, 0.34),
-            (32, 0.66),
-            (38, 1.3),
+        # Stepped granite sidewalk water-table plinth along ground line
+        g.box(plinth, width / 2, -0.06, 0.36, width, 0.56, 0.72)
+        g.box(stone, width / 2, -0.14, 0.76, width, 0.52, 0.12)
+        # Horizontal terracotta belt courses & upper cornice
+        for z, h, proj in [
+            (4.9, 0.55, -0.14),
+            (7.2, 0.22, -0.13),
+            (8.0, 0.37, -0.16),
+            (15.6, 0.39, -0.15),
+            (21.0, 0.49, -0.17),
+            (25.9, 0.34, -0.15),
+            (32.0, 0.66, -0.22),
+            (38.0, 1.30, -0.34),
         ]:
-            g.box(stone, width / 2, -0.12, z, width, 0.49, h)
+            g.box(stone, width / 2, proj, z, width, 0.54, h)
+        # Dentil blocks beneath the main ground-story belt course (z = 4.55)
+        for dx in range(int(width / 0.55)):
+            g.box(stone, (dx + 0.5) * 0.55, -0.28, 4.52, 0.24, 0.22, 0.22)
+
         for j in range(n):
             x = (j + 0.5) * d
             for z, h, r in [
@@ -184,7 +379,12 @@ def carnegie():
                 (26.3, 3.28, 1.56),
                 (32.5, 2.7, 1.36),
             ]:
-                g.box(W.glass, x, -0.13, z + h / 2, r * 2, 0.09, h)
+                # Recessed window glass sits deeper inside the masonry reveal
+                glass_y = -0.04 if z > 0 else -0.13
+                g.box(W.glass, x, glass_y, z + h / 2, r * 2, 0.09, h)
+                # Deep terracotta sill below upper-story windows
+                if z > 0:
+                    g.box(stone, x, -0.21, z - 0.06, r * 2 + 0.38, 0.38, 0.16)
                 for k in range(18):
                     a = k * pi / 18
                     b = (k + 1) * pi / 18
@@ -194,17 +394,17 @@ def carnegie():
 
                     g.face(
                         W.glass,
-                        ap(a, r, -0.16),
-                        ap(b, r, -0.16),
-                        (x, -0.16, z + h),
-                        (x, -0.16, z + h),
+                        ap(a, r, glass_y - 0.03),
+                        ap(b, r, glass_y - 0.03),
+                        (x, glass_y - 0.03, z + h),
+                        (x, glass_y - 0.03, z + h),
                     )
                     g.face(
                         stone,
-                        ap(a, r, -0.199),
-                        ap(b, r, -0.199),
-                        ap(b, r + 0.31, -0.199),
-                        ap(a, r + 0.31, -0.199),
+                        ap(a, r, -0.205),
+                        ap(b, r, -0.205),
+                        ap(b, r + 0.31, -0.205),
+                        ap(a, r + 0.31, -0.205),
                     )
                     if k % 3 == 0:
                         g.rod(W.steel, (x, -0.194, z + h), ap(a, r, -0.194), 0.028, 4)
@@ -212,24 +412,62 @@ def carnegie():
                     g.box(
                         stone,
                         x + k * (r + 0.166),
-                        -0.182,
+                        -0.188,
                         z + h / 2,
                         0.32,
-                        0.334,
+                        0.36,
                         h + 0.03,
                     )
-                    g.box(stone, x + k * (r + 0.166), -0.201, z + h, 0.49, 0.465, 0.26)
-                    g.box(W.steel, x + k * r * 0.45, -0.206, z + h / 2, 0.049, 0.07, h)
+                    g.box(stone, x + k * (r + 0.166), -0.212, z + h, 0.49, 0.49, 0.26)
+                    g.box(W.steel, x + k * r * 0.45, -0.186, z + h / 2, 0.049, 0.07, h)
                 for k in range(1, 4):
-                    g.box(W.steel, x, -0.203, z + h * k / 4, r * 2, 0.044, 0.048)
+                    g.box(W.steel, x, -0.183, z + h * k / 4, r * 2, 0.044, 0.048)
                 if z == 0:
                     hall.hardware(g, x, j, r, h, signs)
             for z in [5.43, 6.12, 6.81]:
-                g.box(stone, x, -0.159, z, d - 0.085, 0.13, 0.055)
+                g.box(stone, x, -0.165, z, d - 0.085, 0.15, 0.055)
+            # Banner poles + subdivided wind-swayed vertical fabric banners with cloth folds
             if j % 3 == 0:
-                g.box(red, x + 1.97, -0.52, 6, 0.1, 1.1, 4)
+                bx = x + 1.97
+                g.rod(W.steel, (bx, -0.05, 8.05), (bx, -1.12, 8.05), 0.024, 6)
+                g.rod(W.steel, (bx, -0.05, 3.95), (bx, -1.12, 3.95), 0.024, 6)
+                # End finials on mounting poles
+                g.rod(W.steel, (bx, -1.12, 8.05), (bx, -1.19, 8.05), 0.036, 8, 0.014)
+                g.rod(W.steel, (bx, -1.12, 3.95), (bx, -1.19, 3.95), 0.036, 8, 0.014)
+                nu, nv = 8, 16
+                phase = 0.7 * j
+                def bpt(iu, iv, side_off):
+                    u = iu / nu
+                    v = iv / nv
+                    by = -0.10 - 0.96 * u
+                    bz = 4.00 + 4.00 * v
+                    # Pin at top/bottom poles; subtle canyon breeze billow + vertical drapery pleats
+                    env = sin(pi * v)
+                    billow = 0.085 * env * (0.35 + 0.65 * sin(pi * u)) * sin(1.3 + phase)
+                    pleat = 0.018 * env * sin(3.0 * pi * u + phase + 0.6 * v)
+                    return (bx + side_off + billow + pleat, by, bz)
+                for iu in range(nu):
+                    for iv in range(nv):
+                        g.face(
+                            red,
+                            bpt(iu, iv, 0.008),
+                            bpt(iu + 1, iv, 0.008),
+                            bpt(iu + 1, iv + 1, 0.008),
+                            bpt(iu, iv + 1, 0.008),
+                        )
+                        g.face(
+                            red,
+                            bpt(iu + 1, iv, -0.008),
+                            bpt(iu, iv, -0.008),
+                            bpt(iu, iv + 1, -0.008),
+                            bpt(iu + 1, iv + 1, -0.008),
+                        )
         if not angle:
+            # Marquee fascia + coffered underside soffit lighting
             g.box(W.black, width / 2, -1.36, 4.15, 20, 2.7, 0.84)
+            g.box(stone, width / 2, -1.36, 4.60, 20.2, 2.82, 0.12)
+            for lx in range(-9, 10, 2):
+                g.box(warm, width / 2 + lx, -1.36, 3.71, 0.34, 0.34, 0.03)
             text("C A R N E G I E   H A L L", 236, 222.44, GROUND + 4.13, 0.97, warm)
         ob = g.done("Carnegie Hall • Roman brick and arches")
         ob.location = base
@@ -240,8 +478,16 @@ def carnegie():
 def cart():
     g = Batch()
     X, Y = 261.12, 241.27
+    # Brushed stainless body + rolled counter lip
     g.box(metal, 0, 0, 0.74, 1.22, 2.38, 0.98)
-    g.box(metal, 0, 0, 1.23, 1.42, 2.5, 0.095)
+    g.box(metal, 0, 0, 1.23, 1.42, 2.50, 0.095)
+    # Recessed steam-table pan lid & glass sneeze guard on serving deck
+    g.box(W.steel, -0.14, 0.12, 1.30, 0.68, 1.18, 0.05)
+    g.box(W.glass, -0.56, 0.05, 1.44, 0.025, 1.36, 0.34)
+    g.box(W.glass, -0.32, 0.05, 1.61, 0.50, 1.36, 0.025)
+    g.rod(metal, (0.64, -1.24, 1.02), (0.64, -1.36, 1.02), 0.018, 8)
+    g.rod(metal, (-0.64, -1.24, 1.02), (-0.64, -1.36, 1.02), 0.018, 8)
+    g.rod(metal, (-0.64, -1.36, 1.02), (0.64, -1.36, 1.02), 0.020, 8)
     for s in [-1, 1]:
         for d in [-0.79, 0.79]:
             g.rod(W.black, (s * 0.59, d, 0.226), (s * 0.69, d, 0.226), 0.229, 24)
@@ -267,15 +513,18 @@ def cart():
             10,
             0.008,
         )
+    # Umbrella pole + internal metal ribs
     g.rod(metal, (0, 0, 1.18), (0, 0, 2.96), 0.029, 12)
     for j in range(16):
+        a = tau * j / 16
+        b = tau * (j + 1) / 16
+        if j % 2 == 0:
+            g.rod(W.steel, (0, 0, 2.52), (1.36 * cos(a), 1.36 * sin(a), 2.48), 0.010, 4)
         for i in range(5):
 
-            def shade(f, a):
-                return (1.42 * f * cos(a), 1.42 * f * sin(a), 2.98 - 0.48 * f**1.5)
+            def shade(f, ang):
+                return (1.42 * f * cos(ang), 1.42 * f * sin(ang), 2.98 - 0.48 * f**1.5)
 
-            a = tau * j / 16
-            b = tau * (j + 1) / 16
             g.face(
                 yellow if j % 2 else navy,
                 shade(i / 5, a),
@@ -290,8 +539,28 @@ def cart():
             (1.42 * cos(b), 1.42 * sin(b), 2.33),
             (1.42 * cos(a), 1.42 * sin(a), 2.33),
         )
-    g.box(red, 0, -1.13, 1.87, 1.63, 0.085, 0.467)
-    g.box(W.black, 0, -1.132, 1.565, 1.29, 0.08, 0.15)
+    # Weathered brushed-stainless sign bezel & mounting struts around HOT DOGS marquee
+    g.box(metal, 0, -1.125, 1.87, 1.71, 0.105, 0.54)
+    g.box(red, 0, -1.138, 1.87, 1.61, 0.082, 0.455)
+    g.box(metal, 0, -1.128, 1.565, 1.36, 0.095, 0.20)
+    g.box(W.black, 0, -1.138, 1.565, 1.28, 0.078, 0.145)
+    for sx in (-0.58, 0.58):
+        g.rod(metal, (sx, -1.10, 1.28), (sx, -1.10, 1.62), 0.016, 6)
+    # Vendor counter clutter: napkin dispenser, foil-wrapped bun stack, tongs & condiment tray
+    g.box(metal, 0.34, 0.52, 1.36, 0.14, 0.19, 0.16)
+    g.box(W.paint, 0.34, 0.52, 1.36, 0.11, 0.196, 0.11)
+    g.box(hydrant_silver, -0.18, 0.48, 1.34, 0.28, 0.32, 0.09)
+    g.box(W.black, 0.42, -0.45, 1.285, 0.16, 0.78, 0.03)
+    # Subtle rising steam wisps above steam-table pan (well inside umbrella envelope)
+    for idx, (px, py, ph) in enumerate([(-0.18, 0.05, 0.48), (-0.06, 0.22, 0.38), (-0.22, -0.14, 0.42)]):
+        g.rod(
+            W.foam,
+            (px, py, 1.33),
+            (px + 0.03 * (idx - 1), py - 0.02, 1.33 + ph),
+            0.035,
+            8,
+            0.095,
+        )
     o = g.done("Lunch cart • stainless and vinyl")
     o.location = (X, Y, GROUND)
     text("HOT DOGS", 0, -1.181, 1.88, 0.249, led, parent=o)
