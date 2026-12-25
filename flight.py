@@ -281,15 +281,29 @@ def pose(t):
     yaw_jolt = 0.22 * q_scale * wind[0] + 0.12 * sin(7 * t) * q_scale
     pitch_jolt = 0.24 * h * (0.75 + 0.25 * load) + 0.16 * q_scale * wind[2]
     roll_jolt = 0.55 * q_scale * wind[1] + head_lag
-    a = radians(yaw + frozen * yaw_jolt)
-    e = radians(pitch + frozen * pitch_jolt)
+    snatch_yaw = snatch_pitch = snatch_roll = 0.0
+    if t > GRAB:
+        dt_g = t - GRAB
+        kick = (dt_g / 0.018) * math.exp(1.0 - dt_g / 0.018)
+        p = p + kick * np.array(
+            [
+                0.004 * sin(140.0 * dt_g),
+                -0.003 * sin(95.0 * dt_g),
+                -0.007 * cos(110.0 * dt_g),
+            ]
+        )
+        snatch_pitch = (-1.15 * cos(105.0 * dt_g) + 0.35 * sin(210.0 * dt_g)) * kick
+        snatch_roll = (1.45 * sin(125.0 * dt_g + 0.4)) * kick
+        snatch_yaw = (-0.55 * sin(145.0 * dt_g)) * kick
+    a = radians(yaw + frozen * yaw_jolt + snatch_yaw)
+    e = radians(pitch + frozen * pitch_jolt + snatch_pitch)
     f = np.array([sin(a) * cos(e), cos(a) * cos(e), sin(e)])
     return (
         p,
         rotq(
             f,
             np.array([0.0, 0.0, 1.0]),
-            np.array(radians(-0.36 * bank + frozen * roll_jolt)),
+            np.array(radians(-0.36 * bank + frozen * roll_jolt + snatch_roll)),
         ),
         bank,
         h,

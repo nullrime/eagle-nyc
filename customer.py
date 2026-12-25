@@ -237,6 +237,18 @@ def reaction(body, xyz):
         "value",
         [(13.94, 0.10), (15.075, 0.16), (15.22, 1.0), (15.49, 0.89)],
     )
+    # Post-snatch startle jaw drop and brow flinch (frames 482-490)
+    flinch_key = body.shape_key_add(name="Snatch flinch")
+    flinched = xyz.copy()
+    flinched[:, 2] += 0.005 * brow - 0.006 * corners - 0.014 * jaw
+    flinched[:, 0] -= 0.003 * corners * np.sign(x - 0.011)
+    flinched[:, 1] += 0.005 * aperture + 0.003 * jaw
+    flinch_key.data.foreach_set("co", flinched.ravel())
+    animate(
+        flinch_key,
+        "value",
+        [(15.200, 0.0), (15.208, 0.32), (15.222, 1.0), (15.255, 0.82), (15.32, 0.45)],
+    )
 
 
 def crown(upper, head):
@@ -494,16 +506,18 @@ def man():
         alarm = ease(t, 15.1, 15.285)
         pull = ease(t, 15.215, 15.458)
         turn = ease(t, 15.32, 15.83)
+        # Crisp startle flinch and shoulder pull-back across frames 482-490.
+        recoil = ease(t, 15.205, 15.235) * (1.0 - 0.35 * ease(t, 15.265, 15.36))
         # His gaze follows the food until the last fraction of a second.
         head.rotation_euler = (
-            0.39 + 0.174 * bite - 0.68 * alarm - 0.09 * pull,
-            -0.08 + 0.13 * alarm,
+            0.39 + 0.174 * bite - 0.68 * alarm - 0.09 * pull - 0.16 * recoil,
+            -0.08 + 0.13 * alarm + 0.075 * recoil,
             0.27 - 0.17 * bite + 0.20 * alarm + 0.49 * pull + 0.26 * turn,
         )
         waist.rotation_euler = (
-            0.031 + 0.072 * bite - 0.19 * alarm,
+            0.031 + 0.072 * bite - 0.19 * alarm - 0.055 * recoil,
             -0.026 + 0.057 * bite - 0.125 * pull,
-            -0.052 - 0.042 * bite + 0.19 * pull + 0.24 * turn,
+            -0.052 - 0.042 * bite + 0.19 * pull + 0.24 * turn + 0.045 * recoil,
         )
         for ctl in (head, waist):
             ctl.keyframe_insert("rotation_euler", frame=frame)
