@@ -4,7 +4,7 @@ A 20-second eagle’s-eye shot made in Blender Cycles. Start just inside Central
 
 [Watch the 20-second motion test with audio](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/preview.mp4) · [Download MP4](https://github.com/nullrime/eagle-nyc/raw/refs/heads/main/preview.mp4)
 
-The video uses 120 low-resolution test frames from the Blender animatic. Noise reduction and a 24 fps compatibility export help with playback. Each source frame repeats four times. Production renders use 600 distinct frames.
+This 448 × 252 motion test uses 145 distinct Blender frames. The camera approaches at 6 sampled frames per second, switches to 15 for the pickup and returns to 6 for the climb. The MP4 repeats frames for 30 fps playback. Production renders use 600 distinct frames. If the video player fails, [watch the short loop](pickup.gif) or [inspect the two larger frames](contact.jpg).
 
 [![Six test frames, from the helicopter to the pickup on Seventh Avenue](preview.jpg)](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/preview.mp4)
 
@@ -14,11 +14,21 @@ Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright
 
 ![The close pass on Seventh Avenue](pickup.gif)
 
-The previous hand-built character is on the left. The right shows the new customer under the same camera and lights. The shirt, face and jeans come from [Sig Piccolo Low Def](https://sketchfab.com/3d-models/sig-piccolo-low-def-0e27fc9592af46f6b82d2ce7255ef1d8) by [De Artis Digitale](https://sketchfab.com/ironivan), adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [source and changes](DATA.md#customer-scan).
+The shirt, face and jeans come from [Sig Piccolo Low Def](https://sketchfab.com/3d-models/sig-piccolo-low-def-0e27fc9592af46f6b82d2ce7255ef1d8) by [De Artis Digitale](https://sketchfab.com/ironivan), adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [source and changes](DATA.md#customer-scan).
 
 Both hands were in pockets in the scan. The Blender script builds a new arm, watch and gripping fingers for the tray. The customer looks up, lifts his brows and leans away. These movements are hand-keyed. Fine facial detail is limited by the scan’s single 1024 × 1024 texture. The background pedestrians still use simplified geometry.
 
-![Original and updated customer, rendered at the same distance](customer.jpg)
+### What changed
+
+The earlier character is on the left. The right shows the scanned customer under the same camera and lights.
+
+![Two versions of the customer in a controlled lighting test](customer.jpg)
+
+### Through the eagle’s eyes
+
+Frames 461 and 481 use the actual flight camera, motion blur and 16 samples per pixel at 960 × 540. The first shows his reaction. The second catches the talon reaching the food two-thirds of a second later. The stills and video have been denoised and sharpened for viewing.
+
+![Two rendered frames showing the approach and the pickup](contact.jpg)
 
 To inspect his face, posture and hand without rendering the flight, run `bash fly.command preview --frames 451 461 466 481 --out pickup`. A separate output folder keeps earlier renders intact.
 
@@ -26,11 +36,12 @@ To inspect his face, posture and hand without rendering the flight, run `bash fl
 
 Install the Apple Silicon build of [Blender](https://www.blender.org/download/). The scripts use Blender’s Python and the data in this repository. No API key, add-on or cloud account is required. The CPU test used Blender 4.3.2 on Linux. Metal performance depends on your Mac.
 
-From the extracted repository folder in Terminal, run a motion test first.
+From the extracted repository folder in Terminal, run the geometry checks first. The second command renders the fast 6 fps version. If you have output from a previous build, choose a new folder with `--out`.
 
 ```bash
-bash fly.command animatic --device metal
-open output/west57/20s/animatic/eagle-nyc.mp4
+bash fly.command verify
+bash fly.command animatic --device metal --out scan-test
+open scan-test/west57/20s/animatic/eagle-nyc.mp4
 ```
 
 The test checks the route before rendering. It uses 448 × 252, 6 fps and three samples per pixel without motion blur. Frames 436–496 use twelve samples to improve the close pass. Use it to judge framing and timing. For cleaner stills of the crossing and pickup, run the following.
