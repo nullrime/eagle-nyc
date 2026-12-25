@@ -10,6 +10,14 @@ The video uses 120 low-resolution test frames from the Blender animatic. Noise r
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) and [NYC Open Data](https://data.cityofnewyork.us/d/5zhs-2jue). The footprint and elevation data anchor the buildings. The facades, signs, people, helicopter, wet pavement and weather are modeled interpretations. See [data and limitations](DATA.md).
 
+## The pickup
+
+The customer turns his head toward the approaching eagle, then recoils from the waist as the meal leaves his hand. The character study below uses the same camera and lighting for both models. The updated model is on the right.
+
+![Original and updated customer, rendered at the same distance](customer.jpg)
+
+To inspect his face, posture and hand without rendering the flight, run `bash fly.command preview --frames 451 461 466 481 --out pickup`. A separate output folder keeps earlier renders intact.
+
 ## Try it locally on an Apple Silicon Mac
 
 Install the Apple Silicon build of [Blender](https://www.blender.org/download/). The scripts use Blender’s Python and the data in this repository. No API key, add-on or cloud account is required. The CPU test used Blender 4.3.2 on Linux. Metal performance depends on your Mac.
@@ -21,10 +29,10 @@ bash fly.command animatic --device metal
 open output/west57/20s/animatic/eagle-nyc.mp4
 ```
 
-The test checks the route before rendering. It uses 448 × 252, 6 fps and three samples per pixel without motion blur. Use it to judge framing and timing. For cleaner stills of the crossing and pickup, run the following.
+The test checks the route before rendering. It uses 448 × 252, 6 fps and three samples per pixel without motion blur. Frames 436–496 use twelve samples to improve the close pass. Use it to judge framing and timing. For cleaner stills of the crossing and pickup, run the following.
 
 ```bash
-bash fly.command preview --device metal --frames 334 432 469 481 490 556
+bash fly.command preview --device metal --frames 334 432 461 466 481 556
 ```
 
 ## Estimate the full render before starting it
