@@ -202,7 +202,15 @@ def meal(tray_pivot):
     lip_ring = boat_ring(0.128, 0.061, -0.009)
     g.loft(tray, base_ring, mid_ring)
     g.loft(W.red, mid_ring, lip_ring)
-    g.face(tray, *base_ring)
+    # Tile 6x3 quad grid across the paper boat floor (Batch.face expects 4-vertex quads)
+    nx, ny = 6, 3
+    for i in range(nx):
+        x0 = (-1 + 2 * i / nx) * 0.111
+        x1 = (-1 + 2 * (i + 1) / nx) * 0.111
+        for j in range(ny):
+            y0 = (-1 + 2 * j / ny) * 0.046
+            y1 = (-1 + 2 * (j + 1) / ny) * 0.046
+            g.face(tray, (x0, y0, -0.036), (x1, y0, -0.036), (x1, y1, -0.036), (x0, y1, -0.036))
     # A few crumbs and a streak of mustard remain on the paper.
     for i in range(13):
         x = rnd.uniform(-0.088, 0.086)
