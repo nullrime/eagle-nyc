@@ -33,21 +33,23 @@ def vane_material():
     c = n.mix(shade, (0.011, 0.0056, 0.0032, 1), (0.102, 0.058, 0.031, 1))
     c = n.mix(rim, c, (0.143, 0.086, 0.045, 1))
     shaft = n.mix(f, (0.28, 0.181, 0.095, 1), (0.049, 0.028, 0.015, 1))
-    vane_nrm = n.bump(n.m("ADD", ribs, ridge), 0.00059, 0.57)
+    micro = n.noise(n.scl(coord, (520, 14, 28)), 1, 3.0)
+    vane_h = n.m("ADD", n.m("MULTIPLY_ADD", micro, 0.45, ribs), ridge)
+    vane_nrm = n.bump(vane_h, 0.00105, 0.82)
     bsdf = n.n(
         "ShaderNodeBsdfPrincipled",
         {
             "Base Color": n.mix(ridge, c, shaft),
             "Normal": vane_nrm,
-            "Roughness": n.rng(ribs, 0, 1, 0.58, 0.30),
-            "Anisotropic": 0.42,
+            "Roughness": n.rng(ribs, 0, 1, 0.56, 0.28),
+            "Anisotropic": 0.56,
             "Anisotropic Rotation": 0.22,
-            "Sheen Weight": 0.28,
-            "Sheen Roughness": 0.45,
-            "Sheen Tint": (0.28, 0.18, 0.10, 1),
-            "Coat Weight": 0.14,
-            "Coat Roughness": 0.26,
-            "Specular IOR Level": 0.32,
+            "Sheen Weight": 0.44,
+            "Sheen Roughness": 0.38,
+            "Sheen Tint": (0.36, 0.23, 0.13, 1),
+            "Coat Weight": 0.18,
+            "Coat Roughness": 0.24,
+            "Specular IOR Level": 0.36,
         },
     )
     translucent = n.n(

@@ -163,20 +163,41 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
         inputs["Coat Roughness"] = 0.03
         inputs["Coat IOR"] = 1.52
     if mode == "skin":
+        skin_n = noise(260, d=3)
+        inputs["Base Color"] = n.hsv(base, v=n.rng(skin_n, 0.22, 0.78, 0.94, 1.05))
+        inputs["Roughness"] = n.rng(skin_n, 0.20, 0.80, 0.42, 0.56, True)
         inputs["Subsurface Weight"] = 0.18
         inputs["Subsurface Scale"] = 0.008
         inputs["Subsurface Radius"] = (1.0, 0.36, 0.20)
         inputs["Coat Weight"] = 0.09
         inputs["Coat Roughness"] = 0.34
+        if normal is None:
+            normal = n.bump(skin_n, 0.00025, 0.18)
     if mode == "wet":
         inputs["IOR"] = 1.48
         inputs["Coat Weight"] = n.rng(puddle_mask, 0, 1, 0.96, 0.32)
         inputs["Coat Roughness"] = n.rng(puddle_mask, 0, 1, 0.02, 0.24)
         inputs["Coat IOR"] = 1.333
     if mode == "walk":
-        inputs["Coat Weight"] = n.rng(rough, 0.08, 0.48, 0.78, 0.05, True)
-        inputs["Coat Roughness"] = 0.05
+        inputs["Coat Weight"] = n.rng(rough, 0.10, 0.60, 0.72, 0.04, True)
+        inputs["Coat Roughness"] = n.rng(rough, 0.10, 0.55, 0.04, 0.22, True)
         inputs["Coat IOR"] = 1.333
+    if mode == "roadpaint":
+        tracks = noise(1.8, n.scl(vec, (0.85, 0.08, 1.0)), d=5)
+        grit = noise(42, d=4)
+        scuff = n.m("MULTIPLY_ADD", grit, 0.35, n.m("MULTIPLY", tracks, 0.65))
+        wear = n.rng(scuff, 0.36, 0.70, 0.0, 0.74, True)
+        inputs["Base Color"] = n.mix(wear, (*c, 1), (0.14, 0.145, 0.155, 1))
+        inputs["Roughness"] = n.rng(wear, 0.0, 0.74, 0.56, 0.18, True)
+        inputs["Metallic"] = 0.02
+        puddle = noise(0.28, d=5)
+        inputs["Coat Weight"] = n.rng(puddle, 0.35, 0.65, 0.65, 0.12, True)
+        inputs["Coat Roughness"] = 0.06
+        inputs["Coat IOR"] = 1.333
+        normal = n.n(
+            "ShaderNodeBump",
+            {"Height": grit, "Distance": 0.0022, "Strength": 0.42},
+        )
     if mode == "auto":
         inputs["Coat Weight"] = 0.92
         inputs["Coat Roughness"] = 0.06
@@ -199,7 +220,7 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
         "MULTIPLY", dist, n.m("MULTIPLY", n.rng(height, 12.0, 160.0, 1.25, 0.55), -0.00058)
     )
     haze = n.m("SUBTRACT", 1, n.m("EXPONENT", falloff))
-    air = n.n("ShaderNodeEmission", {"Color": (0.48, 0.56, 0.67, 1), "Strength": 0.76})
+    air = n.n("ShaderNodeEmission", {"Color": (0.44, 0.54, 0.69, 1), "Strength": 0.74})
     haze = n.m("MULTIPLY", haze, n.n("ShaderNodeLightPath").outputs["Is Camera Ray"])
     surface = n.n("ShaderNodeMixShader", {0: haze, 1: bs, 2: air})
     n.n("ShaderNodeOutputMaterial", {"Surface": surface})
@@ -308,7 +329,7 @@ def palette():
     concrete = solid("Quays", (0.29, 0.27, 0.25), mode="stone")
     asphalt = solid("Asphalt", (0.032, 0.036, 0.044), mode="wet")
     black = solid("Carbon", (0.009, 0.013, 0.018))
-    paint = solid("Ivory", (0.81, 0.8, 0.69), 0.38, 0.14)
+    paint = solid("Ivory", (0.81, 0.8, 0.69), mode="roadpaint")
     gold = solid("Yellow cab", (0.96, 0.43, 0.009), 0.22, 0.45)
     glass = solid("Sky glass", (0.012, 0.024, 0.032), 0.045, 0.0, mode="glass")
     glass2 = solid("Silver glass", (0.038, 0.055, 0.068), 0.05, 0.0, mode="glass")
@@ -353,22 +374,27 @@ def light(sc):
         if choice in types:
             sky.sky_type = choice
             break
-    sky.sun_elevation = radians(15)
+    sky.sun_elevation = radians(12.5)
     sky.sun_rotation = radians(119)
     sky.sun_disc = False
-    sky.dust_density = 2.0
+    sky.dust_density = 2.2
     if hasattr(sky, "ozone_density"):
-        sky.ozone_density = 1.4
+        sky.ozone_density = 1.6
     # Add a visible solar disc to the environment, and illuminate with one finite sun.
-    direction = Vector((0.93, -0.5, 0.246)).normalized()
+    direction = Vector((0.93, -0.5, 0.215)).normalized()
     ray = n.n("ShaderNodeNewGeometry").outputs["Incoming"]
     dot = n.n(
         "ShaderNodeVectorMath", {0: ray, 1: tuple(-direction)}, operation="DOT_PRODUCT"
     ).outputs["Value"]
+    horizon_warm = n.m("MULTIPLY", n.m("POWER", n.m("MAXIMUM", dot, 0), 18), 0.55)
     glow = n.m(
         "ADD",
-        n.m("MULTIPLY", n.m("POWER", n.m("MAXIMUM", dot, 0), 220), 5),
-        n.m("MULTIPLY", n.m("GREATER_THAN", dot, 0.99994), 115),
+        horizon_warm,
+        n.m(
+            "ADD",
+            n.m("MULTIPLY", n.m("POWER", n.m("MAXIMUM", dot, 0), 220), 5.5),
+            n.m("MULTIPLY", n.m("GREATER_THAN", dot, 0.99994), 120),
+        ),
     )
     # Fractal cloud layer projected on a virtual horizontal plane.
     vertical = n.n("ShaderNodeSeparateXYZ", {0: ray}).outputs["Z"]
@@ -389,17 +415,17 @@ def light(sc):
         n.rng(clouds, 0.39, 0.61, 0, 0.92, True),
         n.rng(n.m("ABSOLUTE", vertical), 0, 0.26, 0, 1),
     )
-    c = n.mix(n.rng(clouds, 0.36, 0.69), (3.9, 3.8, 3.7, 1), (0.35, 0.52, 0.76, 1))
+    c = n.mix(n.rng(clouds, 0.36, 0.69), (3.45, 3.62, 3.90, 1), (0.26, 0.48, 0.84, 1))
     env = n.mix(f, sky, c)
-    env = n.mix(glow, env, (1, 0.59, 0.22, 1), "ADD")
+    env = n.mix(glow, env, (1.0, 0.56, 0.20, 1), "ADD")
     n.n(
         "ShaderNodeOutputWorld",
-        {"Surface": n.n("ShaderNodeBackground", {"Color": env, "Strength": 0.68})},
+        {"Surface": n.n("ShaderNodeBackground", {"Color": env, "Strength": 0.66})},
     )
     data = bpy.data.lights.new("Raking sun", "SUN")
-    data.energy = 5.1
-    data.angle = 0.024
-    data.color = (1.0, 0.74, 0.50)
+    data.energy = 6.2
+    data.angle = 0.022
+    data.color = (1.0, 0.68, 0.40)
     sun = obj(data)
     sun.rotation_euler = direction.to_track_quat("Z", "Y").to_euler()
     sc.use_nodes = True
