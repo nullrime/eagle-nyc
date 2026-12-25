@@ -82,27 +82,36 @@ AVENUE_HERO_BIDS = {"1024895", "1024896", "1024878"}
 
 
 def avenue_relief_specs():
-    """Return 7th Ave & W 57th St street-facing wall segments for foreground relief."""
+    """Return 7th Ave corridor (Y=180..1150) & W 57th St street-facing wall segments for 3D relief."""
     specs = []
     for bid, year, rings, base, top, surface in load():
-        if bid not in AVENUE_HERO_BIDS or base != 0 or top < 28:
+        if bid == "1023449" or base != 0 or top < 24:
             continue
         r = rings[0]
         if len(r) < 3:
             continue
         if sum(r[k - 1][0] * p[1] - p[0] * r[k - 1][1] for k, p in enumerate(r)) < 0:
             r = r[::-1]
+        is_hero = bid in AVENUE_HERO_BIDS
+        min_len = 4.0 if is_hero else 8.0
         for k, (x, y) in enumerate(r):
             u, v = r[k - 1]
             dx, dy = x - u, y - v
             length = math.hypot(dx, dy)
-            if length < 4.0:
+            if length < min_len:
+                continue
+            my = 0.5 * (v + y)
+            mx = 0.5 * (u + x)
+            if not (180 <= my <= 1150):
                 continue
             # Outward normal for CCW polygon is (dy, -dx) / length
             nx, ny = dy / length, -dx / length
-            # Keep only facades facing 7th Ave (-X) or W 57th St (+Y / -Y near corner)
-            if nx < -0.7 or (ny > 0.7 and min(u, x) < 315 and max(v, y) > 250 and max(v, y) < 285):
-                specs.append((bid, (u, v), (x, y), (nx, ny), length, top))
+            ave_x = 273.0 + 0.0029 * (my - 175.0)
+            faces_east_ave = (ave_x + 10.0 <= mx <= ave_x + 24.0) and nx < -0.75
+            faces_west_ave = (ave_x - 24.0 <= mx <= ave_x - 10.0) and nx > 0.75
+            faces_w57_corner = is_hero and ny > 0.7 and min(u, x) < 315 and 250 < max(v, y) < 285
+            if faces_east_ave or faces_west_ave or faces_w57_corner:
+                specs.append((bid, (u, v), (x, y), (nx, ny), length, top, is_hero))
     return specs
 
 
