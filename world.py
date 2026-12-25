@@ -52,8 +52,10 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
         a = n.m("FRACT", n.m("DIVIDE", u_wall, w))
         z = n.m("FRACT", n.m("DIVIDE", xyz[2], h))
         vert = n.m("LESS_THAN", n.m("ABSOLUTE", nrm[2]), 0.5)
-        is_ground = n.m("MULTIPLY", vert, n.m("LESS_THAN", xyz[2], 4.8))
-        is_upper = n.m("MULTIPLY", vert, n.m("GREATER_THAN", xyz[2], 4.8))
+        # 7th Ave street grade is z ≈ 15.0 m
+        z_agl = n.m("SUBTRACT", xyz[2], 15.0)
+        is_ground = n.m("MULTIPLY", vert, n.m("LESS_THAN", z_agl, 4.8))
+        is_upper = n.m("MULTIPLY", vert, n.m("GREATER_THAN", z_agl, 4.8))
 
         # Architectural window opening with real structural piers & floor spandrels
         half_w = U(0.30, 0.39)
@@ -91,8 +93,8 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
         sf_glass_x = n.m("LESS_THAN", n.m("ABSOLUTE", n.m("SUBTRACT", sf_a, 0.5)), 0.39)
         sf_glass_z = n.m(
             "MULTIPLY",
-            n.m("GREATER_THAN", xyz[2], 0.55),
-            n.m("LESS_THAN", xyz[2], 4.25),
+            n.m("GREATER_THAN", z_agl, 0.55),
+            n.m("LESS_THAN", z_agl, 4.25),
         )
         sf_mask = n.m("MULTIPLY", is_ground, n.m("MULTIPLY", sf_glass_x, sf_glass_z))
         sf_transom = n.m(
@@ -100,7 +102,7 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
             sf_mask,
             n.m(
                 "MAXIMUM",
-                n.m("LESS_THAN", n.m("ABSOLUTE", n.m("SUBTRACT", xyz[2], 3.30)), 0.045),
+                n.m("LESS_THAN", n.m("ABSOLUTE", n.m("SUBTRACT", z_agl, 3.30)), 0.045),
                 n.m("LESS_THAN", n.m("ABSOLUTE", n.m("SUBTRACT", sf_a, 0.5)), 0.016),
             ),
         )
@@ -109,8 +111,8 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
             is_ground,
             n.m(
                 "MULTIPLY",
-                n.m("GREATER_THAN", xyz[2], 4.25),
-                n.m("LESS_THAN", xyz[2], 4.80),
+                n.m("GREATER_THAN", z_agl, 4.25),
+                n.m("LESS_THAN", z_agl, 4.80),
             ),
         )
 
@@ -160,25 +162,36 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
         rough = n.m("MULTIPLY_ADD", glass_mask, n.m("SUBTRACT", 0.030, wall_rough), wall_rough)
         metal = n.rng(frame, 0, 1, 0.02, 0.45)
 
-        # Subtle daytime suite-grouped interior glow (0.06–0.22) so reflections read
-        # cleanly over recessed interior warmth instead of bright glowing boxes.
-        ceil_grad = n.rng(z, 0.28, 0.84, 0.25, 1.15, True)
+        # Physically Fresnel-attenuated daytime interior lighting: at grazing
+        # canyon angles, sky/street reflection dominates; straight-on views see
+        # only subtle warm-neutral ceiling strips (0.035–0.12) across 4-bay suites.
+        lw = n.n("ShaderNodeLayerWeight", {"Blend": 0.35})
+        trans = n.m("POWER", n.m("SUBTRACT", 1.0, lw.outputs["Facing"]), 1.6)
+        ceil_grad = n.rng(z, 0.56, 0.86, 0.0, 1.0, True)
         up_lit = n.m(
             "MULTIPLY",
-            n.m("MULTIPLY", n.m("SUBTRACT", up_mask, up_frame), n.m("GREATER_THAN", suite_val, 0.78)),
-            n.m("MULTIPLY", ceil_grad, n.rng(suite_val2, 0.0, 1.0, 0.07, 0.22)),
+            trans,
+            n.m(
+                "MULTIPLY",
+                n.m("MULTIPLY", n.m("SUBTRACT", up_mask, up_frame), n.m("GREATER_THAN", suite_val, 0.80)),
+                n.m("MULTIPLY", ceil_grad, n.rng(suite_val2, 0.0, 1.0, 0.035, 0.12)),
+            ),
         )
-        sf_grad = n.rng(xyz[2], 0.55, 4.25, 0.28, 1.25, True)
+        sf_grad = n.rng(z_agl, 0.55, 4.25, 0.18, 0.95, True)
         sf_lit = n.m(
             "MULTIPLY",
-            n.m("MULTIPLY", n.m("SUBTRACT", sf_mask, sf_transom), n.m("GREATER_THAN", sf_val, 0.38)),
-            n.m("MULTIPLY", sf_grad, n.rng(sf_val, 0.38, 1.0, 0.16, 0.44, True)),
+            trans,
+            n.m(
+                "MULTIPLY",
+                n.m("MULTIPLY", n.m("SUBTRACT", sf_mask, sf_transom), n.m("GREATER_THAN", sf_val, 0.42)),
+                n.m("MULTIPLY", sf_grad, n.rng(sf_val, 0.42, 1.0, 0.12, 0.34, True)),
+            ),
         )
         emit = n.m("MAXIMUM", up_lit, sf_lit)
         up_glow = n.mix(
             n.m("GREATER_THAN", suite_val2, 0.55),
-            (0.95, 0.62, 0.28, 1),
-            (0.76, 0.82, 0.88, 1),
+            (0.95, 0.64, 0.32, 1),
+            (0.88, 0.78, 0.62, 1),
         )
         sf_glow = n.mix(
             n.m("GREATER_THAN", sf_val, 0.82),
@@ -288,7 +301,10 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
             "ShaderNodeBump",
             {"Height": g_warp, "Distance": 0.004, "Strength": 0.16},
         )
-        g_low = n.m("LESS_THAN", g_xyz[2], 5.2)
+        g_agl = n.m("SUBTRACT", g_xyz[2], 15.0)
+        g_lw = n.n("ShaderNodeLayerWeight", {"Blend": 0.35})
+        g_trans = n.m("POWER", n.m("SUBTRACT", 1.0, g_lw.outputs["Facing"]), 1.4)
+        g_low = n.m("MULTIPLY", g_trans, n.m("LESS_THAN", g_agl, 5.2))
         g_bay = n.n(
             "ShaderNodeTexWhiteNoise",
             {
@@ -305,7 +321,7 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
             n.m(
                 "MULTIPLY",
                 n.m("GREATER_THAN", g_bay, 0.28),
-                n.m("MULTIPLY", g_depth, n.rng(g_xyz[2], 0.4, 4.8, 0.04, 0.26, True)),
+                n.m("MULTIPLY", g_depth, n.rng(g_agl, 0.4, 4.8, 0.03, 0.18, True)),
             ),
         )
         inputs["Emission Color"] = (0.96, 0.64, 0.28, 1)
@@ -428,7 +444,7 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
         )
     if name in ("Carnegie granite", "Granite curb"):
         g_z = n.n("ShaderNodeSeparateXYZ", {0: vec}).outputs[2]
-        splash = n.rng(g_z, 0.0, 0.45, 1.0, 0.0, True)
+        splash = n.rng(n.m("SUBTRACT", g_z, 15.0), 0.0, 0.45, 1.0, 0.0, True)
         speck = noise(190, d=4)
         g_col = n.mix(speck, (*(i * 0.52 for i in c), 1), (*(i * 1.18 for i in c), 1))
         inputs["Base Color"] = n.hsv(g_col, v=n.rng(splash, 0.0, 1.0, 1.0, 0.52, True))
