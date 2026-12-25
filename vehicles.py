@@ -213,11 +213,16 @@ def shell(paint, glass, rubber, alloy, lens, style):
         orb(g, glass, (k * 1.008, 0.817, 1.017 + 0.09 * tall), (0.099, 0.038, 0.05), 12)
         for d in (-1, 1):
             arc = []
+            inner_arc = []
             for j in range(19):
                 a = pi * j / 18
                 y = d * axle + 0.39 * cos(a)
-                arc.append((k * (profile(y)[0] - 0.009), y, 0.348 + 0.39 * sin(a)))
-            line(rubber if tall else paint, arc, 0.022)
+                ox = k * (profile(y)[0] - 0.009)
+                oz = 0.348 + 0.39 * sin(a)
+                arc.append((ox, y, oz))
+                inner_arc.append((k * 0.69, y, 0.348 + 0.375 * sin(a)))
+            line(rubber if tall else paint, arc, 0.024)
+            g.loft(rubber, arc, inner_arc)
         if tall:
             line(
                 alloy,
@@ -245,9 +250,12 @@ def shell(paint, glass, rubber, alloy, lens, style):
                 (0.94, 0.282, 0.052),
             ]
         ]
-        line(lens, path, 0.059)
-        line(W.tail, [(x * 1.01, y - 0.047, z + 0.017) for x, y, z in path[:4]], 0.019)
-        line(W.tail, [(x * 1.01, y - 0.049, z - 0.023) for x, y, z in path[:4]], 0.009)
+        # Recessed dark taillight housing bezel + twin red LED blades + clear reverse inlay
+        line(rubber, [(x, y + 0.012, z) for x, y, z in path], 0.068)
+        line(lens, path, 0.058)
+        line(W.tail, [(x * 1.01, y - 0.047, z + 0.019) for x, y, z in path[:4]], 0.019)
+        line(W.tail, [(x * 1.01, y - 0.049, z - 0.024) for x, y, z in path[:4]], 0.010)
+        line(W.paint, [(x * 1.005, y - 0.048, z - 0.003) for x, y, z in path[:2]], 0.011)
         line(
             rubber,
             [
@@ -295,15 +303,27 @@ def shell(paint, glass, rubber, alloy, lens, style):
             ],
             0.008,
         )
+    # Center high-mounted stop lamp (CHMSL) at top of rear glass
+    g.box(W.tail, 0, top[0] - 0.045, height - 0.045, 0.34, 0.025, 0.028)
+    # Chrome trunk garnish + recessed license-plate pocket + lower rear bumper diffuser lip
+    g.box(alloy, 0, -half - 0.016, 0.685, 0.62, 0.022, 0.024)
     orb(g, alloy, (0, -half - 0.008, 0.777 + 0.076 * tall), (0.05, 0.016, 0.034), 10)
-    g.box(rubber, 0, -half - 0.005, 0.565, 0.407, 0.031, 0.19)
-    g.box(S.yellow if taxi else W.paint, 0, -half - 0.026, 0.565, 0.347, 0.015, 0.161)
+    g.box(rubber, 0, -half - 0.006, 0.565, 0.435, 0.038, 0.215)
+    g.box(S.yellow if taxi else W.paint, 0, -half - 0.027, 0.565, 0.347, 0.015, 0.161)
+    for lx in (-0.095, 0.095):
+        g.box(S.warm, lx, -half - 0.028, 0.662, 0.038, 0.012, 0.012)
     for j in range(7):
-        g.box(W.iron, (j - 3) * 0.039, -half - 0.035, 0.562, 0.013, 0.003, 0.066)
+        g.box(W.iron, (j - 3) * 0.039, -half - 0.036, 0.562, 0.013, 0.003, 0.066)
+    g.box(rubber, 0, -half - 0.018, 0.228, 1.44, 0.068, 0.088)
+    for fx in (-0.42, -0.14, 0.14, 0.42):
+        g.box(W.iron, fx, -half - 0.048, 0.218, 0.016, 0.036, 0.068)
     if taxi:
+        # NYC TLC roof medallion light box (front + rear glowing medallion faces + slim housing)
         g.box(rubber, 0, -0.372, height + 0.076, 0.567, 0.684, 0.061)
         g.box(rubber, 0, -0.382, height + 0.211, 0.201, 0.917, 0.279)
         g.box(S.warm, 0, 0.169, height + 0.155, 0.407, 0.17, 0.157)
+        g.box(rubber, 0, -0.735, height + 0.148, 0.48, 0.16, 0.178)
+        g.box(S.warm, 0, -0.818, height + 0.148, 0.41, 0.024, 0.125)
         for k in (-1, 1):
             g.box(W.paint, k * 0.102, -0.382, height + 0.217, 0.01, 0.867, 0.231)
             orb(g, W.black, (k * 0.953, 0.342, 0.585), (0.016, 0.203, 0.203), 18)
