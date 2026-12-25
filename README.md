@@ -4,7 +4,9 @@ A 20-second eagle’s-eye shot made in Blender Cycles. Start just inside Central
 
 [Watch the 20-second motion test with audio](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/preview.mp4) · [Download MP4](https://github.com/nullrime/eagle-nyc/raw/refs/heads/main/preview.mp4)
 
-This 448 × 252 motion test contains 165 distinct Blender frames. The braking stroke, grab and recovery (12.67–17.67 s) use 15 sampled frames per second. The rest uses 6. The MP4 repeats frames for 30 fps playback. Production renders use 600 distinct frames. If the video player fails, [watch the braking loop](braking.gif) or [inspect the two larger frames](contact.jpg).
+[Watch the grab at 30 fps](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/snatch.mp4) · [Watch the GIF](braking.gif) · [Compare the old and new renders](comparison.jpg)
+
+This 480 × 270 preview uses 215 distinct Cycles frames. Frames 406–505 play at 30 distinct frames per second. The lead-in and recovery use 15, with 6 over the rest of the route. Playback is always 30 fps. The slow-motion effect at the catch is part of the animation. Both moving traffic and the bird follow that timing.
 
 [![Six test frames, from the helicopter to the pickup on Seventh Avenue](preview.jpg)](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/preview.mp4)
 
@@ -24,7 +26,7 @@ The outer feathers have split edges, shafts and individual patterns that flex wi
 
 [![Wings flare and lift clear before the talons reach the food](braking.gif)](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/realtime.mp4)
 
-Both silent clips use the same Blender take at 15 sampled frames per second. The first selects frames by elapsed flight time. The second keeps the edit’s speed ramp. Watch the painted lane lines pass the taxi as the bird slows.
+Both silent clips use the same Blender take. The real-time version selects the closest frame by elapsed flight time at 15 fps. The five-second edit keeps 100 consecutive frames at 30 fps through the grab and 15 sampled frames per second around it. Watch the painted lane lines pass the taxi as the bird slows.
 
 At frame 404 the eagle is passing the yellow cab. By frame 431 both wings are out in front of the camera. The two 960 × 540 frames below show the flare before the playback speed changes.
 
@@ -84,7 +86,7 @@ bash fly.command review --device metal --out west57-test
 open west57-test/west57/20s/review/eagle-nyc.mp4
 ```
 
-This uses 215 separate Cycles renders at 480 × 270. There are four samples per pixel, rising to eight in frames 453–490. Motion blur stays enabled. The edit repeats the more widely spaced frames to keep the 30 fps sound and picture in sync. The full HD preset uses 600 separate renders.
+This uses 215 separate Cycles renders at 480 × 270. There are four samples per pixel, rising to eight in frames 453–490. Motion blur stays enabled. The edit repeats the more widely spaced frames to keep the 30 fps sound and picture in sync. The full HD preset uses 600 separate renders. The committed previews were rendered on a Linux CPU with Blender 4.3.2 and denoised from linear EXR color, albedo and normal passes using Open Image Denoise. The local preset uses Blender’s built-in denoiser where available. Contrast, compression and noise can differ.
 
 ## Estimate the full render before starting it
 
