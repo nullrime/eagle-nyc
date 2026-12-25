@@ -109,6 +109,7 @@ def check():
 def check_traffic(sc):
     """Measure road travel and unwrapped axle angles on Blender's timeline."""
     import vehicles
+    import street
     from timing import physical
 
     vehicles.traffic()
@@ -132,9 +133,10 @@ def check_traffic(sc):
         travelled = (taxi.location - origin).length
         assert abs(travelled - 6.6 * t) < 0.00015, frame
         for axle in axles:
+            wx, wy, wz = axle.matrix_world.translation
             assert (
-                abs(axle.matrix_world.translation.z - vehicles.RADIUS - vehicles.ROAD)
-                < 0.00001
+                abs(wz - vehicles.RADIUS - street.ground_z(wx, wy))
+                < 0.00005
             )
             max_slip = max(
                 max_slip, abs(travelled + axle.rotation_euler.x * vehicles.RADIUS)

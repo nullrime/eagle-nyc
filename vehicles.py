@@ -1,7 +1,7 @@
 """Linked street vehicles in metres. Forward is local +Y, wheel axes run along X."""
 
 import random
-from math import sin, cos, pi, tau, sqrt, atan, hypot, exp
+from math import sin, cos, pi, tau, sqrt, atan, atan2, hypot, exp
 import bpy
 import world as W
 import street as S
@@ -358,10 +358,21 @@ def suspension(y, speed, phase):
     return heave, pitch
 
 
+def road_crown_roll(x, y):
+    """Cross-slope roll (rad) around +Y matching NYC DOT parabolic roadway crown."""
+    half_track = 0.85
+    dz = S.ground_z(x + half_track, y) - S.ground_z(x - half_track, y)
+    return -atan2(dz, 2.0 * half_track)
+
+
 def drive(model, pair, offset, y0, speed, keys):
     car, axles = instance(model, pair)
     slope = S.mid(1) - S.mid(0)
-    car.rotation_euler.z = -atan(slope)
+    yaw = -atan(slope)
+    roll = road_crown_roll(S.mid(y0) + offset, y0)
+    car.rotation_euler.z = yaw
+    car.rotation_euler.y = roll
+    cos_r = max(cos(roll), 1e-6)
     phase = (y0 * 0.17 + offset * 2.3) % tau
     axle_ys = [axle.location.y for axle in axles]
     # Share one exact travel distance between both axles and translation.
@@ -373,12 +384,20 @@ def drive(model, pair, offset, y0, speed, keys):
             heave, pitch = suspension(y, speed, phase)
         else:
             heave, pitch = 0.0, 0.0
-        car.location = (S.mid(y) + offset, y, ROAD + heave)
+        x = S.mid(y) + offset
+        gz = S.ground_z(x, y)
+        car.location = (x, y, gz + heave)
         car.rotation_euler.x = pitch
         car.keyframe_insert("location", frame=frame)
         car.keyframe_insert("rotation_euler", index=0, frame=frame)
         for axle, ly in zip(axles, axle_ys):
-            local_z = (RADIUS - heave - ly * sin(pitch)) / max(cos(pitch), 1e-6)
+            # Keep unsprung axle center locked to local crowned road elevation + RADIUS.
+            wx = x - ly * sin(yaw) + RADIUS * sin(roll) * cos(yaw)
+            wy = y + ly * cos(yaw) + RADIUS * sin(roll) * sin(yaw)
+            gz_axle = S.ground_z(wx, wy)
+            local_z = (
+                (gz_axle - gz + RADIUS - heave) / cos_r - ly * sin(pitch)
+            ) / max(cos(pitch), 1e-6)
             axle.location.z = local_z
             axle.keyframe_insert("location", index=2, frame=frame)
             axle.rotation_euler.x = -travel / RADIUS
