@@ -162,6 +162,8 @@ def fabric_and_skin():
     grain = n.n(
         "ShaderNodeTexNoise", {"Vector": coord, "Scale": 670, "Detail": 2.5}
     ).outputs["Fac"]
+    skin_rough = n.rng(grain, 0.18, 0.82, 0.38, 0.56, True)
+    rough = n.m("MULTIPLY_ADD", warm, n.m("SUBTRACT", skin_rough, 0.85), 0.85)
     normal = n.n(
         "ShaderNodeBump", {"Height": grain, "Distance": 0.00029, "Strength": 0.23}
     )
@@ -169,10 +171,15 @@ def fabric_and_skin():
         "ShaderNodeBsdfPrincipled",
         {
             "Base Color": color,
-            "Roughness": n.m("MULTIPLY_ADD", warm, -0.25, 0.78),
+            "Roughness": rough,
             "Normal": normal,
-            "Subsurface Weight": n.m("MULTIPLY", warm, 0.075),
-            "Subsurface Scale": 0.005,
+            "Subsurface Weight": n.m("MULTIPLY", warm, 0.15),
+            "Subsurface Scale": 0.007,
+            "Subsurface Radius": (1.0, 0.38, 0.22),
+            "Coat Weight": n.m("MULTIPLY", warm, 0.09),
+            "Coat Roughness": 0.34,
+            "Sheen Weight": n.m("MULTIPLY", n.m("SUBTRACT", 1.0, warm), 0.32),
+            "Sheen Roughness": 0.65,
         },
     )
     n.n("ShaderNodeOutputMaterial", {"Surface": surface})

@@ -21,21 +21,23 @@ def finish(n, mode, p, c):
             {
                 "Vector": q,
                 "Scale": 1.0,
-                "Mortar Size": 0.0042,
-                "Mortar Smooth": 0.0024,
-                "Color1": (0.216, 0.066, 0.029, 1),
-                "Color2": (0.47, 0.196, 0.079, 1),
-                "Mortar": (0.31, 0.211, 0.148, 1),
+                "Mortar Size": 0.0046,
+                "Mortar Smooth": 0.0022,
+                "Color1": (0.205, 0.061, 0.026, 1),
+                "Color2": (0.455, 0.184, 0.072, 1),
+                "Mortar": (0.245, 0.175, 0.128, 1),
                 "Brick Width": 0.275,
                 "Row Height": 0.069,
             },
             offset=0.5,
             offset_frequency=2,
         )
-        stain = n.noise(n.scl(p, (4, 2, 0.52)), 2.3, 4)
-        base = n.hsv(brick.outputs[0], v=n.rng(stain, 0.23, 0.68, 0.39, 1.15))
-        h = n.m("MULTIPLY_ADD", brick.outputs["Fac"], -0.82, noise(94))
-        return base, 0.69, n.bump(h, 0.006, 0.56)
+        stain = n.noise(n.scl(p, (3.6, 1.8, 0.36)), 2.2, 5)
+        damp = n.rng(stain, 0.25, 0.65, 0.0, 1.0, True)
+        base = n.hsv(brick.outputs[0], v=n.rng(stain, 0.22, 0.70, 0.36, 1.12))
+        rough = n.rng(damp, 0.0, 1.0, 0.50, 0.80)
+        h = n.m("MULTIPLY_ADD", brick.outputs["Fac"], -0.88, noise(110, 4))
+        return base, rough, n.bump(h, 0.0075, 0.64)
     if mode == "paper":
         # Alternating checks continue across the creases and waxed side walls.
         x = n.m("GREATER_THAN", lines(n.m("ADD", u, v), 0.025), 0.5)
@@ -49,10 +51,11 @@ def finish(n, mode, p, c):
                 (1, (0.51, 0.018, 0.009)),
             ],
         )
+        grease = noise(34, 3)
         return (
             n.hsv(base, v=n.rng(noise(57), 0.23, 0.74, 0.57, 1.05)),
-            0.46,
-            n.bump(noise(165), 0.0004, 0.27),
+            n.rng(grease, 0.30, 0.68, 0.28, 0.54, True),
+            n.bump(noise(185, 3), 0.00045, 0.30),
         )
     if mode == "roll":
         toast = n.noise(n.scl(p, (0.61, 1.3, 1)), 47, 4.2)
@@ -80,31 +83,37 @@ def finish(n, mode, p, c):
         mark = n.rng(lines(s, 0.023), 0.815, 0.99, 0, 0.7, True)
         color = mix((0.223, 0.029, 0.009), (0.56, 0.107, 0.041), noise(81))
         return (
-            n.mix(mark, color, (0.063, 0.01, 0.004, 1)),
-            n.rng(noise(144), 0.2, 0.7, 0.17, 0.4),
+            n.mix(mark, color, (0.055, 0.009, 0.003, 1)),
+            n.rng(noise(144), 0.2, 0.7, 0.14, 0.34),
             n.bump(noise(490), 0.00048, 0.4),
         )
     if mode == "walk":
-        q = n.noise(n.scl(p, (1.32, 0.82, 1)), 1.54, 5)
         fine = noise(117, 2)
-        # Repeated expansion joints and darker wet patches in separate slabs.
-        joint = n.m("ABSOLUTE", n.m("SUBTRACT", lines(u, 1.832), 0.5))
-        edge = n.rng(joint, 0.489, 0.5, 0, 0.73, True)
-        dry = n.rng(q, 0.265, 0.67, 0, 1, True)
+        # NYC 1.524 m (5 ft) sidewalk flags with expansion joints on both axes.
+        ju = n.m("ABSOLUTE", n.m("SUBTRACT", lines(u, 1.524), 0.5))
+        jv = n.m("ABSOLUTE", n.m("SUBTRACT", lines(v, 1.524), 0.5))
+        edge = n.m(
+            "MAXIMUM",
+            n.rng(ju, 0.489, 0.5, 0, 0.78, True),
+            n.rng(jv, 0.489, 0.5, 0, 0.78, True),
+        )
+        puddle_n = n.noise(n.scl(p, (0.95, 0.72, 1)), 0.88, 5, 0.58)
+        dry = n.rng(puddle_n, 0.36, 0.62, 0, 1, True)
         base = mix((0.128, 0.125, 0.122), (0.271, 0.26, 0.243), dry)
         base = n.hsv(base, v=n.rng(fine, 0.2, 0.77, 0.42, 1.33))
+        h = n.m("SUBTRACT", n.m("MULTIPLY", fine, n.rng(dry, 0, 1, 0.12, 1.0)), edge)
         return (
-            n.mix(edge, base, (0.03, 0.024, 0.021, 1)),
-            n.rng(dry, 0, 1, 0.25, 0.67),
-            n.bump(n.m("SUBTRACT", fine, edge), 0.005, 0.46),
+            n.mix(edge, base, (0.018, 0.014, 0.012, 1)),
+            n.rng(dry, 0, 1, 0.08, 0.64),
+            n.bump(h, 0.0055, 0.52),
         )
     if mode == "knit":
         az = n.m("ARCTAN2", n.m("SUBTRACT", v, 0.016), n.m("SUBTRACT", u, 0.009))
         ribs = n.m("SINE", n.m("MULTIPLY", az, 112))
-        yarn = n.m("MULTIPLY_ADD", ribs, 0.24, noise(700))
+        yarn = n.m("MULTIPLY_ADD", ribs, 0.24, noise(760, 3))
         return (
             n.hsv((*c, 1), v=n.rng(yarn, 0, 1, 0.45, 1.59)),
-            0.79,
-            n.bump(yarn, 0.0018, 0.64),
+            0.84,
+            n.bump(yarn, 0.0018, 0.68),
         )
     raise ValueError(mode)

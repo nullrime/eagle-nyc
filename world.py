@@ -67,8 +67,8 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
         base = n.mix(mask, base, tint)
         base = n.mix(frame, base, (0.072, 0.068, 0.064, 1))
         glass_mask = n.m("SUBTRACT", mask, frame)
-        rough = n.rng(glass_mask, 0, 1, 0.63, 0.104)
-        metal = n.rng(glass_mask, 0, 1, 0.087, 0.66)
+        rough = n.rng(glass_mask, 0, 1, 0.66, 0.045)
+        metal = n.rng(frame, 0, 1, 0.02, 0.35)
         emit = n.m("MULTIPLY", glass_mask, n.m("GREATER_THAN", val, 0.937))
         glow = n.mix(
             n.m("GREATER_THAN", val, 0.982),
@@ -87,20 +87,35 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
             },
         )
     if mode == "wet":
-        breakup = noise(0.52, d=5)
-        rough = n.rng(breakup, 0.4, 0.58, 0.085, 0.47)
-        base = n.mix(breakup, (0.007, 0.013, 0.019, 1), (0.083, 0.084, 0.085, 1))
+        puddle_noise = noise(0.28, d=6)
+        puddle_mask = n.rng(puddle_noise, 0.42, 0.54, 1.0, 0.0, True)
+        tracks = noise(1.6, n.scl(vec, (0.75, 0.09, 1.0)), d=4)
+        agg = noise(78, d=4)
+        polish = n.m(
+            "MAXIMUM",
+            n.m("SUBTRACT", 1.0, puddle_mask),
+            n.rng(tracks, 0.38, 0.68, 0.0, 0.62, True),
+        )
+        rough = n.rng(polish, 0.0, 1.0, 0.52, 0.055)
+        grit = n.mix(tracks, (*(i * 0.85 for i in c), 1), (*(i * 1.25 for i in c), 1))
+        base = n.mix(n.m("SUBTRACT", 1.0, puddle_mask), grit, (0.008, 0.010, 0.013, 1))
         normal = n.n(
             "ShaderNodeBump",
-            {"Height": noise(42, d=3), "Distance": 0.003, "Strength": 0.34},
+            {
+                "Height": n.m("MULTIPLY", agg, puddle_mask),
+                "Distance": 0.0028,
+                "Strength": 0.38,
+            },
         )
     if mode == "skin":
+        pores = noise(520, d=2)
         base = n.mix(
             noise(57), (*(i * 0.81 for i in c), 1), (*(i * 1.14 for i in c), 1)
         )
+        rough = n.rng(pores, 0.2, 0.8, 0.38, 0.56, True)
         normal = n.n(
             "ShaderNodeBump",
-            {"Height": noise(520, d=2), "Strength": 0.25, "Distance": 0.00021},
+            {"Height": pores, "Strength": 0.25, "Distance": 0.00021},
         )
     if mode == "river":
         wave = n.n(
@@ -121,6 +136,14 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
         from surfaces import finish
 
         base, rough, normal = finish(n, mode, vec, c)
+    if name == "Cart • steel":
+        brush = n.noise(n.scl(vec, (42.0, 1.15, 1.0)), 1.0, 3)
+        rough = n.rng(brush, 0.15, 0.85, 0.16, 0.38)
+        normal = n.bump(brush, 0.00055, 0.62)
+    if name == "Keratin":
+        grain = noise(240, d=3)
+        rough = n.rng(grain, 0.2, 0.75, 0.26, 0.48)
+        normal = n.bump(grain, 0.0004, 0.45)
     inputs = {
         "Base Color": base,
         "Roughness": rough,
@@ -128,22 +151,55 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
         "Emission Color": glow,
         "Emission Strength": emit,
     }
+    if mode == "facade":
+        inputs["IOR"] = 1.52
+        inputs["Specular IOR Level"] = 0.65
+        inputs["Coat Weight"] = n.rng(glass_mask, 0, 1, 0.0, 0.85)
+        inputs["Coat Roughness"] = 0.04
+    if mode == "glass":
+        inputs["IOR"] = 1.52
+        inputs["Specular IOR Level"] = 0.72
+        inputs["Coat Weight"] = 0.92
+        inputs["Coat Roughness"] = 0.03
+        inputs["Coat IOR"] = 1.52
     if mode == "skin":
-        inputs["Subsurface Weight"] = 0.11
-        inputs["Subsurface Scale"] = 0.006
+        inputs["Subsurface Weight"] = 0.18
+        inputs["Subsurface Scale"] = 0.008
+        inputs["Subsurface Radius"] = (1.0, 0.36, 0.20)
+        inputs["Coat Weight"] = 0.09
+        inputs["Coat Roughness"] = 0.34
     if mode == "wet":
-        inputs["Coat Weight"] = 0.52
-        inputs["Coat Roughness"] = rough
+        inputs["IOR"] = 1.48
+        inputs["Coat Weight"] = n.rng(puddle_mask, 0, 1, 0.96, 0.32)
+        inputs["Coat Roughness"] = n.rng(puddle_mask, 0, 1, 0.02, 0.24)
+        inputs["Coat IOR"] = 1.333
+    if mode == "walk":
+        inputs["Coat Weight"] = n.rng(rough, 0.08, 0.48, 0.78, 0.05, True)
+        inputs["Coat Roughness"] = 0.05
+        inputs["Coat IOR"] = 1.333
     if mode == "auto":
-        inputs["Coat Weight"] = 0.7
-        inputs["Coat Roughness"] = 0.135
+        inputs["Coat Weight"] = 0.92
+        inputs["Coat Roughness"] = 0.06
+        inputs["Coat IOR"] = 1.55
+    if name == "Cart • steel":
+        inputs["Anisotropic"] = 0.82
+        inputs["Anisotropic Rotation"] = 0.25
+    if name == "Keratin":
+        inputs["Coat Weight"] = 0.22
+        inputs["Coat Roughness"] = 0.18
     if normal:
         inputs["Normal"] = normal
     bs = n.n("ShaderNodeBsdfPrincipled", inputs)
     # Aerial perspective without ray marching a city-sized volume.
     dist = n.n("ShaderNodeCameraData").outputs["View Distance"]
-    haze = n.m("SUBTRACT", 1, n.m("EXPONENT", n.m("MULTIPLY", dist, -0.000545)))
-    air = n.n("ShaderNodeEmission", {"Color": (0.54, 0.625, 0.74, 1), "Strength": 0.83})
+    height = n.n(
+        "ShaderNodeSeparateXYZ", {0: n.n("ShaderNodeNewGeometry").outputs["Position"]}
+    ).outputs[2]
+    falloff = n.m(
+        "MULTIPLY", dist, n.m("MULTIPLY", n.rng(height, 12.0, 160.0, 1.25, 0.55), -0.00058)
+    )
+    haze = n.m("SUBTRACT", 1, n.m("EXPONENT", falloff))
+    air = n.n("ShaderNodeEmission", {"Color": (0.48, 0.56, 0.67, 1), "Strength": 0.76})
     haze = n.m("MULTIPLY", haze, n.n("ShaderNodeLightPath").outputs["Is Camera Ray"])
     surface = n.n("ShaderNodeMixShader", {0: haze, 1: bs, 2: air})
     n.n("ShaderNodeOutputMaterial", {"Surface": surface})
@@ -250,12 +306,12 @@ def palette():
     iron = solid("Oxide red", (0.155, 0.055, 0.027), 0.46, 0.43)
     wood = solid("Ipe", (0.27, 0.125, 0.049), mode="deck")
     concrete = solid("Quays", (0.29, 0.27, 0.25), mode="stone")
-    asphalt = solid("Asphalt", (0.041, 0.047, 0.061), mode="deck")
+    asphalt = solid("Asphalt", (0.032, 0.036, 0.044), mode="wet")
     black = solid("Carbon", (0.009, 0.013, 0.018))
     paint = solid("Ivory", (0.81, 0.8, 0.69), 0.38, 0.14)
     gold = solid("Yellow cab", (0.96, 0.43, 0.009), 0.22, 0.45)
-    glass = solid("Sky glass", (0.041, 0.115, 0.178), 0.13, 0.77)
-    glass2 = solid("Silver glass", (0.16, 0.27, 0.35), 0.12, 0.73)
+    glass = solid("Sky glass", (0.012, 0.024, 0.032), 0.045, 0.0, mode="glass")
+    glass2 = solid("Silver glass", (0.038, 0.055, 0.068), 0.05, 0.0, mode="glass")
     red = solid("Vermilion", (0.59, 0.032, 0.01), 0.31, 0.38)
     roof = solid("Tar", (0.101, 0.096, 0.081))
     lamp = solid("Sodium", (1, 0.46, 0.115), emit=6)
@@ -297,10 +353,12 @@ def light(sc):
         if choice in types:
             sky.sky_type = choice
             break
-    sky.sun_elevation = radians(13)
+    sky.sun_elevation = radians(15)
     sky.sun_rotation = radians(119)
     sky.sun_disc = False
-    sky.dust_density = 1.6
+    sky.dust_density = 2.0
+    if hasattr(sky, "ozone_density"):
+        sky.ozone_density = 1.4
     # Add a visible solar disc to the environment, and illuminate with one finite sun.
     direction = Vector((0.93, -0.5, 0.246)).normalized()
     ray = n.n("ShaderNodeNewGeometry").outputs["Incoming"]
@@ -339,11 +397,24 @@ def light(sc):
         {"Surface": n.n("ShaderNodeBackground", {"Color": env, "Strength": 0.68})},
     )
     data = bpy.data.lights.new("Raking sun", "SUN")
-    data.energy = 4.65
-    data.angle = 0.029
-    data.color = (1, 0.635, 0.37)
+    data.energy = 5.1
+    data.angle = 0.024
+    data.color = (1.0, 0.74, 0.50)
     sun = obj(data)
     sun.rotation_euler = direction.to_track_quat("Z", "Y").to_euler()
+    sc.use_nodes = True
+    comp = sc.node_tree
+    comp.nodes.clear()
+    render_layers = comp.nodes.new("CompositorNodeRLayers")
+    glare = comp.nodes.new("CompositorNodeGlare")
+    glare.glare_type = "FOG_GLOW"
+    glare.quality = "MEDIUM"
+    glare.threshold = 2.2
+    glare.size = 7
+    glare.mix = -0.78
+    composite = comp.nodes.new("CompositorNodeComposite")
+    comp.links.new(render_layers.outputs["Image"], glare.inputs["Image"])
+    comp.links.new(glare.outputs["Image"], composite.inputs["Image"])
 
 
 def eagle(sc):
