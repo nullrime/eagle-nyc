@@ -2,7 +2,11 @@
 
 A 20-second eagle’s-eye shot made in Blender Cycles. Start just inside Central Park, descend along Seventh Avenue, cross West 57th Street beside Carnegie Hall and snatch a hot dog from a passerby. The eagle climbs away above the traffic in a single continuous shot.
 
-![Low sample Blender test of the flight](preview.jpg)
+[Watch the 20-second motion test with audio](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/preview.mp4) · [Download MP4](https://github.com/nullrime/eagle-nyc/raw/refs/heads/main/preview.mp4)
+
+The video uses 120 low-resolution test frames from the Blender animatic. Noise reduction and a 24 fps compatibility export help with playback. Each source frame repeats four times. Production renders use 600 distinct frames.
+
+[![Six test frames, from the helicopter to the climb over Seventh Avenue](preview.jpg)](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/preview.mp4)
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) and [NYC Open Data](https://data.cityofnewyork.us/d/5zhs-2jue). The footprint and elevation data anchor the buildings. The facades, signs, people, helicopter, wet pavement and weather are modeled interpretations. See [data and limitations](DATA.md).
 
