@@ -93,7 +93,9 @@ Repeat the render command to resume. Completed PNGs are kept. To test only the g
 | 16 s, frame 481 | The eagle takes the food and leaves the paper tray. |
 | 17–20 s | Pull up past the cart and climb over the avenue. |
 
-The default path covers approximately 321 m. A cubic spline keeps velocity and acceleration continuous. The camera follows the bird’s head. A brief ramp to one-fifth playback speed shows the pickup without stopping the flight. The 20 seconds of screen time represent 18.4 seconds of motion. The descent peaks at about 74.5 km/h and the pickup is about 38.2 km/h. The [Alaska Department of Fish and Game](https://www.adfg.alaska.gov/index.cfm?adfg=baldeagle.main) describes a 20–30 mph fishing swoop. That is a comparison for the pickup speed. The flight is choreographed, with no aerodynamic or anatomical simulation of the catch.
+The default path covers approximately 321 m. A cubic spline keeps velocity and acceleration continuous. The camera follows the bird’s head. The descent peaks at about 74.5 km/h. The bird slows from 48.5 km/h at 14 s to 35.5 km/h at contact, then accelerates into the climb. The wings bank with the body while the head tracks the food. They sweep forward and fan the primaries as the required braking force rises, then fold up for clearance.
+
+Playback slows from 14.75 s to 15.25 s, holds at 20% speed through 16.75 s, and returns to real time by 17.25 s. Contact is at 16 s on screen (frame 481). The 20 seconds of screen time represent 18.4 seconds of motion.  The [Alaska Department of Fish and Game](https://www.adfg.alaska.gov/index.cfm?adfg=baldeagle.main) describes a 20–30 mph fishing swoop. That is a comparison for the pickup speed. The flight is choreographed, with no aerodynamic or anatomical simulation of the catch.
 
 For an extended flight through Times Square, add `--seconds 90` to each command. The first 20 seconds follow the same route. The extension brings the total to 2,700 frames in a separate `90s` folder. Its benchmark uses eleven frames.
 

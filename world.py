@@ -6,7 +6,7 @@ import numpy as np
 from mathutils import Vector, Matrix
 from vendor.bl import mesh, obj, material, NT
 from timing import physical
-from flight import pose, FPS, focus, FOOD, ease
+from flight import pose, FPS, focus, FOOD, wing_motion
 
 rng = random.Random(274)
 U = rng.uniform
@@ -348,16 +348,31 @@ def eagle(sc):
     ]
     shaft = solid("Rachis", (0.142, 0.085, 0.044))
     bill = solid("Keratin", (0.91, 0.42, 0.029), 0.34)
-    # Camera local coordinates: -Z is forward. Each primary has a cambered vane,
+    # Body local coordinates: -Z is forward. Each primary has a cambered vane,
     # separate shaft, variable lengths and a fine scalloped trailing edge.
     wings = []
     for sign in (-1, 1):
         g = Batch()
+        spread = []
         for layer in range(3):
             count = (11, 15, 20)[layer]
             for i in range(count):
                 u = i / (count - 1)
                 L = (0.95, 0.63, 0.45)[layer] * (1 - 0.39 * u)
+                if layer == 0:
+                    L *= (
+                        0.88,
+                        1.0,
+                        1.035,
+                        1.0,
+                        0.96,
+                        0.955,
+                        0.94,
+                        0.92,
+                        0.89,
+                        0.87,
+                        0.82,
+                    )[i]
                 sweep = 0.48 - 1.11 * u
                 w = (0.066, 0.058, 0.048)[layer]
 
@@ -383,6 +398,7 @@ def eagle(sc):
                     )
 
                 m = pick(dark)
+                first = len(g.v)
                 for j in range(18):
                     a, b = j / 18, (j + 1) / 18
                     for v in [-1, -0.38, 0, 0.32]:
@@ -396,9 +412,21 @@ def eagle(sc):
                         )
                     if j < 16:
                         g.rod(shaft, feather(a, 0), feather(b, 0), 0.0025 * (1 - a), 4)
+                # Adjacent feather shafts fan out from the wrist while braking.
+                for vx, vy, vz in g.v[first:]:
+                    f = max(0, (abs(vx) - 0.063 - u * 0.14) / L)
+                    spread.append(
+                        (0.0, 0.062 * sin(1.5 * i) * f**2, (u - 0.43) * 0.31 * f**2)
+                    )
         o = g.done("Right primaries" if sign == 1 else "Left primaries")
-        o.parent = cam
-        wings.append((o, sign))
+        o.rotation_mode = "QUATERNION"
+        o.shape_key_add(name="Glide")
+        key = o.shape_key_add(name="Spread outer primaries")
+        opening = np.asarray(spread, dtype=np.float32)
+        coords = np.empty_like(opening)
+        o.data.vertices.foreach_get("co", coords.ravel())
+        key.data.foreach_set("co", (coords + opening).ravel())
+        wings.append((o, sign, opening))
     g = Batch()
     # Slim upper edge of a hooked bill at the bottom of the field of view.
     for i in range(18):
@@ -425,13 +453,15 @@ def eagle(sc):
     o.parent = cam
     # Check the closest pass against conservative head and torso volumes.
     wing_points = []
-    for wing, _ in wings:
+    for wing, _, opening in wings:
         points = np.empty(3 * len(wing.data.vertices), np.float32)
         wing.data.vertices.foreach_get("co", points)
-        wing_points.append(points.reshape((-1, 3)))
+        wing_points.append((points.reshape((-1, 3)), opening))
     gap = 1e3
     prev = None
-    for frame in range(-3, sc.frame_end + 6, 2):
+    for frame in range(-3, sc.frame_end + 6):
+        if frame % 2 == 0 and not 360 <= frame <= 561:
+            continue
         t = float(physical((frame - 1) / FPS))
         p, R, bank, h = pose(t)
         q = Matrix(R.tolist()).to_quaternion()
@@ -449,19 +479,19 @@ def eagle(sc):
         cam.rotation_quaternion = q
         cam.keyframe_insert("location", frame=frame)
         cam.keyframe_insert("rotation_quaternion", frame=frame)
-        for (o, sign), points in zip(wings, wing_points):
-            o.location = (sign * 0.115, -0.276, 0.091)
-            # Sweep the wings up and aft beside the customer.
-            tuck = ease(t, 14.4, 15.04) * (1 - ease(t, 15.36, 15.87))
-            o.rotation_euler = (
-                0,
-                sign * (0.228 + 0.265 * h - 0.72 * tuck),
-                sign * (0.009 + 0.31 * h + 0.85 * tuck) - radians(0.46 * bank),
-            )
-            o.keyframe_insert("rotation_euler", frame=frame)
-            if 15.06 <= t <= 15.36:
-                transform = R @ np.asarray(o.rotation_euler.to_matrix())
-                verts = points @ transform.T + p + R @ np.asarray(o.location)
+        for (o, sign, _), points in zip(wings, wing_points):
+            offset, transform, flare = wing_motion(t, sign)
+            o.location = Vector(p + offset)
+            turn = Matrix(transform.tolist()).to_quaternion()
+            turn.make_compatible(o.rotation_quaternion)
+            o.rotation_quaternion = turn
+            o.keyframe_insert("location", frame=frame)
+            o.keyframe_insert("rotation_quaternion", frame=frame)
+            opened = o.data.shape_keys.key_blocks["Spread outer primaries"]
+            opened.value = flare
+            opened.keyframe_insert("value", frame=frame)
+            if 14.95 <= t <= 15.46:
+                verts = (points[0] + flare * points[1]) @ transform.T + p + offset
                 for center, rad in [
                     ([262.823, 237.667, 16.59], 0.231),
                     ([262.784, 237.711, 16.17], 0.38),

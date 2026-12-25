@@ -4,7 +4,7 @@ import numpy as np
 from blocks import load, LANDMARKS, inside
 from flight import FRAMES, FPS, pose, DURATION, GRAB, FOOD
 from timing import schedule, physical, PICKUP
-from flight import dynamics
+from flight import dynamics, wing_motion
 
 
 def timing():
@@ -36,7 +36,18 @@ def check():
     accelerations = np.stack([a for _, v, a in samples])
     load_factor = np.linalg.norm(accelerations + [0, 0, 9.81], axis=1) / 9.81
     grip_speed = np.linalg.norm(dynamics(GRAB)[1])
+    # Check flight in physical time separately from the editorial speed ramp.
     assert 8.94 <= grip_speed <= 13.42
+    approach = np.arange(1300, 1521)
+    assert np.all(np.diff(speeds[approach]) < 0)
+    assert speeds[1400] > 1.30 * grip_speed and speeds[1650] > 1.25 * grip_speed
+    assert np.isclose(physical(16.5) - physical(15.5), 0.2)
+    for side in (-1, 1):
+        assert wing_motion(14.55, side)[2] > 0.95
+        assert wing_motion(GRAB, side)[2] < 0.01
+    print(
+        f"Approach at 14 s {3.6 * speeds[1400]:.1f} km/h, exit at 16.5 s of flight {3.6 * speeds[1650]:.1f} km/h"
+    )
     assert 9 < speeds.min() and speeds.max() < 22
     assert load_factor.max() < 1.5
     print(

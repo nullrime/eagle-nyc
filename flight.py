@@ -20,12 +20,12 @@ KEYS = np.array(
         [8, 274.7, 121.5, 38.35],
         [10, 273.7, 160.4, 29.3],
         [12, 270.8, 194.65, 22.69],
-        [13, 267.95, 210, 20],
-        [14, 265.11, 223.4, 17.98],
-        [14.65, 263.90, 231.13, 16.98],
+        [13, 267.95, 209.58, 20],
+        [14, 265.11, 223.52, 17.98],
+        [14.65, 263.90, 231.47, 16.98],
         [15.2, 263.50, 237.13, 16.65],
-        [15.75, 263.93, 242.99, 17.05],
-        [16.5, 265.72, 251.62, 18.42],
+        [15.75, 263.93, 242.68, 17.05],
+        [16.5, 265.72, 251.31, 18.42],
         [17.5, 269.09, 263.96, 21.21],
         [18.4, 271.41, 275.65, 23.9],
         [21, 274.5, 310, 30.2],
@@ -211,6 +211,43 @@ def pose(t):
     )
 
 
+def wing_motion(t, side):
+    """Body axes follow the velocity, independent of the tracking camera."""
+    _, v, a = dynamics(t)
+    speed = np.linalg.norm(v)
+    # Force per unit mass needed from the air after accounting for gravity.
+    force = a + np.array((0, 0, 9.81))
+    resistance = -float(np.dot(force, v / speed))
+    bank = math.atan2(a[0] * v[1] - a[1] * v[0], math.hypot(*v[:2]) * force[2])
+    body = rotq(v, np.array([0.0, 0.0, 1.0]), -bank)
+    braking = ease(t, 12.95, 13.94) * (1 - ease(t, 14.92, 15.18))
+    flare = braking * ease(resistance, 0.3, 5.15)
+    # Raise and fold the inside wing only after the braking stroke.
+    fold = ease(t, 14.94, 15.12) * (1 - ease(t, 15.39, 15.7))
+    stretch = ease(t, 15.39, 15.66) * (1 - ease(t, 15.76, 16.12))
+    h = beat(t - 0.012 * side)
+    flex = sin((t - 14.17) * 8.4)
+    raise_angle = 0.015 + 0.34 * h + 0.22 * flare * flex + 0.82 * fold + 0.14 * stretch
+    sweep = 0.145 + 0.19 * h + 0.412 * flare - 0.54 * fold + 0.104 * stretch
+    incidence = 0.052 + 0.30 * flare + 0.054 * h
+    base = body @ np.array((side * 0.101, -0.184 + 0.042 * flare, 0.135))
+
+    def rotation(j, theta):
+        mat = np.eye(3)
+        ia, ib = (j + 1) % 3, (j + 2) % 3
+        mat[ia, ia] = mat[ib, ib] = cos(theta)
+        mat[ia, ib], mat[ib, ia] = -sin(theta), sin(theta)
+        return mat
+
+    rot = (
+        body
+        @ rotation(2, side * raise_angle)
+        @ rotation(1, side * sweep)
+        @ rotation(0, incidence)
+    )
+    return base, rot, flare
+
+
 def mixdown(file, seconds=DURATION):
     from timing import schedule
 
@@ -269,6 +306,15 @@ def mixdown(file, seconds=DURATION):
         )
     add((0.04 * hiss(97) + 0.008 * hiss(800)) * env(14.5, 2.8), -0.4)
     add((0.018 * hiss(2500) + 0.039 * hiss(420)) * env(10.9, 2.42), 0.63)
+    # The air over the flared feathers rises, then falls away before contact.
+    opening = np.interp(
+        t, cue(s), [wing_motion(float(x), 1)[2] if 12.9 < x < 15.2 else 0 for x in s]
+    )
+    for side in (-1, 1):
+        add(
+            opening * (0.051 * hiss(235) + 0.024 * hiss(1800) + 0.011 * hiss(4700)),
+            side * 0.85,
+        )
     # A distant two-harmonic traffic horn.
     phase = 2 * pi * (362 * t - 2.9 * np.log(np.cosh(1.7 * (t - cue(11.9)))))
     add(
