@@ -529,10 +529,20 @@ def cart():
     # Brushed stainless body + rolled counter lip
     g.box(metal, 0, 0, 0.74, 1.22, 2.38, 0.98)
     g.box(metal, 0, 0, 1.23, 1.42, 2.50, 0.095)
-    # Recessed steam-table pan lid & glass sneeze guard on serving deck
+    # Recessed steam-table pan lid (with chrome lift handle) & framed glass sneeze guard
     g.box(W.steel, -0.14, 0.12, 1.30, 0.68, 1.18, 0.05)
-    g.box(W.glass, -0.56, 0.05, 1.44, 0.025, 1.36, 0.34)
-    g.box(W.glass, -0.32, 0.05, 1.61, 0.50, 1.36, 0.025)
+    g.box(metal, -0.14, 0.12, 1.332, 0.62, 1.10, 0.018)
+    g.box(W.steel, -0.14, 0.12, 1.344, 0.62, 0.028, 0.014)
+    g.rod(metal, (-0.14, -0.18, 1.365), (-0.14, -0.04, 1.365), 0.008, 8)
+    g.rod(metal, (-0.14, 0.28, 1.365), (-0.14, 0.42, 1.365), 0.008, 8)
+    g.box(W.glass, -0.56, 0.05, 1.44, 0.022, 1.36, 0.34)
+    g.box(W.glass, -0.32, 0.05, 1.61, 0.50, 1.36, 0.022)
+    # Brushed stainless sneeze-guard lip & corner posts
+    g.box(metal, -0.56, 0.05, 1.612, 0.036, 1.38, 0.026)
+    g.box(metal, -0.08, 0.05, 1.612, 0.028, 1.38, 0.024)
+    for sy in (-0.63, 0.73):
+        g.rod(metal, (-0.56, sy, 1.27), (-0.56, sy, 1.615), 0.013, 8)
+        g.rod(metal, (-0.56, sy, 1.612), (-0.08, sy, 1.612), 0.012, 8)
     g.rod(metal, (0.64, -1.24, 1.02), (0.64, -1.36, 1.02), 0.018, 8)
     g.rod(metal, (-0.64, -1.24, 1.02), (-0.64, -1.36, 1.02), 0.018, 8)
     g.rod(metal, (-0.64, -1.36, 1.02), (0.64, -1.36, 1.02), 0.020, 8)
@@ -561,13 +571,28 @@ def cart():
             10,
             0.008,
         )
-    # Umbrella pole + internal metal ribs
+    # Umbrella pole, sliding runner collar, radial stretchers & 16 underside canopy ribs
     g.rod(metal, (0, 0, 1.18), (0, 0, 2.96), 0.029, 12)
+    g.rod(W.steel, (0, 0, 2.46), (0, 0, 2.58), 0.046, 12)
+    g.rod(W.steel, (0, 0, 2.92), (0, 0, 2.99), 0.048, 12)
     for j in range(16):
         a = tau * j / 16
         b = tau * (j + 1) / 16
+        g.rod(
+            W.steel,
+            (0.03 * cos(a), 0.03 * sin(a), 2.94),
+            (1.38 * cos(a), 1.38 * sin(a), 2.47),
+            0.008,
+            6,
+        )
         if j % 2 == 0:
-            g.rod(W.steel, (0, 0, 2.52), (1.36 * cos(a), 1.36 * sin(a), 2.48), 0.010, 4)
+            g.rod(
+                W.steel,
+                (0.04 * cos(a), 0.04 * sin(a), 2.51),
+                (0.76 * cos(a), 0.76 * sin(a), 2.75),
+                0.009,
+                6,
+            )
         for i in range(5):
 
             def shade(f, ang):
@@ -603,11 +628,18 @@ def cart():
     # Rear propane cylinder + brass collar tucked inside vendor-side push frame
     g.rod(hydrant_silver, (-0.32, 1.32, 0.34), (-0.32, 1.32, 0.78), 0.145, 14)
     g.rod(metal, (-0.32, 1.32, 0.78), (-0.32, 1.32, 0.87), 0.095, 12)
-    # Vendor counter clutter: napkin dispenser, foil-wrapped bun stack, tongs & condiment tray
+    # Vendor counter clutter: napkin dispenser, foil-wrapped bun stack & front condiment/napkin caddy
     g.box(metal, 0.34, 0.52, 1.36, 0.14, 0.19, 0.16)
     g.box(W.paint, 0.34, 0.52, 1.36, 0.11, 0.196, 0.11)
     g.box(hydrant_silver, -0.18, 0.48, 1.34, 0.28, 0.32, 0.09)
     g.box(W.black, 0.42, -0.45, 1.285, 0.16, 0.78, 0.03)
+    # Compact stainless condiment & napkin caddy near front-left serving edge (readable in 461/481/484)
+    g.box(metal, 0.18, -0.82, 1.315, 0.24, 0.20, 0.07)
+    g.box(W.paint, 0.13, -0.82, 1.365, 0.11, 0.14, 0.09)
+    g.rod(yellow, (0.24, -0.86, 1.31), (0.24, -0.86, 1.46), 0.026, 10)
+    g.rod(yellow, (0.24, -0.86, 1.46), (0.24, -0.86, 1.505), 0.018, 8, 0.004)
+    g.rod(W.red, (0.24, -0.78, 1.31), (0.24, -0.78, 1.46), 0.026, 10)
+    g.rod(W.red, (0.24, -0.78, 1.46), (0.24, -0.78, 1.505), 0.018, 8, 0.004)
     # Subtle rising steam wisps above steam-table pan (well inside umbrella envelope)
     for idx, (px, py, ph) in enumerate([(-0.18, 0.05, 0.48), (-0.06, 0.22, 0.38), (-0.22, -0.14, 0.42)]):
         g.rod(
@@ -624,10 +656,64 @@ def cart():
     text("PRETZELS   •   SODA", 0, -1.183, 1.57, 0.097, led, parent=o)
 
 
+def avenue_facades():
+    """Add recessed mullions, spandrel stringcourses & parapet coping on 7th Ave foreground facades."""
+    import blocks
+
+    g = Batch()
+    mullion = W.solid("Avenue mullion", (0.045, 0.042, 0.040), 0.42, 0.35)
+    trim = W.solid("Avenue limestone", (0.34, 0.30, 0.26), 0.78)
+    for bid, (u, v), (x, y), (nx, ny), length, top in blocks.avenue_relief_specs():
+        tx, ty = (x - u) / length, (y - v) / length
+        base_z = GROUND + 4.8
+        # Storefront cornice + floor-by-floor spandrel stringcourses
+        z = base_z
+        floor_idx = 0
+        while z < top - 1.4:
+            depth = 0.32 if floor_idx == 0 else (0.22 if floor_idx % 3 == 0 else 0.16)
+            height = 0.38 if floor_idx == 0 else (0.26 if floor_idx % 3 == 0 else 0.18)
+            ox, oy = nx * depth, ny * depth
+            hz = height * 0.5
+            p0 = (u, v, z - hz)
+            p1 = (x, y, z - hz)
+            p2 = (x + ox, y + oy, z - hz)
+            p3 = (u + ox, v + oy, z - hz)
+            q0 = (u, v, z + hz)
+            q1 = (x, y, z + hz)
+            q2 = (x + ox, y + oy, z + hz)
+            q3 = (u + ox, v + oy, z + hz)
+            g.face(trim, p3, p2, q2, q3)
+            g.face(trim, q0, q1, q2, q3)
+            g.face(trim, p0, p3, p2, p1)
+            z += 3.6
+            floor_idx += 1
+        # Stepped parapet coping at roofline
+        ox, oy = nx * 0.38, ny * 0.38
+        p0, p1 = (u, v, top - 0.18), (x, y, top - 0.18)
+        p2, p3 = (x + ox, y + oy, top - 0.18), (u + ox, v + oy, top - 0.18)
+        q0, q1 = (u, v, top + 0.28), (x, y, top + 0.28)
+        q2, q3 = (x + ox, y + oy, top + 0.28), (u + ox, v + oy, top + 0.28)
+        g.face(trim, p3, p2, q2, q3)
+        g.face(trim, q0, q1, q2, q3)
+        g.face(trim, p0, p3, p2, p1)
+        # Vertical masonry piers every ~3.4 m + dark bronze recessed center mullions
+        n_bays = max(3, int(round(length / 3.4)))
+        for k in range(n_bays + 1):
+            s = length * k / n_bays
+            px, py = u + tx * s + nx * 0.10, v + ty * s + ny * 0.10
+            g.rod(trim, (px, py, base_z), (px, py, top - 0.2), 0.12, 4)
+            if k < n_bays:
+                ms = length * (k + 0.5) / n_bays
+                mx, my = u + tx * ms + nx * 0.055, v + ty * ms + ny * 0.055
+                g.rod(mullion, (mx, my, base_z), (mx, my, top - 0.8), 0.045, 4)
+    g.done("7th Ave • foreground masonry relief")
+
+
 def stage(sc):
     palette()
     paving()
     carnegie()
+    avenue_facades()
     cart()
     action.stage()
     import extras

@@ -78,6 +78,34 @@ def load():
             yield bid, year, rings, 0, el + h, ""
 
 
+AVENUE_HERO_BIDS = {"1024895", "1024896", "1024878"}
+
+
+def avenue_relief_specs():
+    """Return 7th Ave & W 57th St street-facing wall segments for foreground relief."""
+    specs = []
+    for bid, year, rings, base, top, surface in load():
+        if bid not in AVENUE_HERO_BIDS or base != 0 or top < 28:
+            continue
+        r = rings[0]
+        if len(r) < 3:
+            continue
+        if sum(r[k - 1][0] * p[1] - p[0] * r[k - 1][1] for k, p in enumerate(r)) < 0:
+            r = r[::-1]
+        for k, (x, y) in enumerate(r):
+            u, v = r[k - 1]
+            dx, dy = x - u, y - v
+            length = math.hypot(dx, dy)
+            if length < 4.0:
+                continue
+            # Outward normal for CCW polygon is (dy, -dx) / length
+            nx, ny = dy / length, -dx / length
+            # Keep only facades facing 7th Ave (-X) or W 57th St (+Y / -Y near corner)
+            if nx < -0.7 or (ny > 0.7 and min(u, x) < 315 and max(v, y) > 250 and max(v, y) < 285):
+                specs.append((bid, (u, v), (x, y), (nx, ny), length, top))
+    return specs
+
+
 if __name__ == "__main__":
     rows = list(load())
     for k, n in LANDMARKS.items():
