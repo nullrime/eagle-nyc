@@ -385,38 +385,69 @@ def road_crown_roll(x, y):
     return -atan2(dz, 2.0 * half_track)
 
 
-def drive(model, pair, offset, y0, speed, keys, modulate=False):
+def drive(
+    model,
+    pair,
+    offset,
+    y0,
+    speed,
+    keys,
+    modulate=False,
+    lat_bias=0.0,
+    lat_amp=0.0,
+    lat_w=0.3,
+    lc_shift=0.0,
+    lc_t0=8.0,
+    lc_dur=4.0,
+):
     car, axles = instance(model, pair)
     slope = S.mid(1) - S.mid(0)
-    yaw = -atan(slope)
-    roll = road_crown_roll(S.mid(y0) + offset, y0)
-    car.rotation_euler.z = yaw
-    car.rotation_euler.y = roll
-    cos_r = max(cos(roll), 1e-6)
+    base_yaw = -atan(slope)
     phase = (y0 * 0.17 + offset * 2.3) % tau
-    mod_amp, mod_w = 0.58, 0.44
     axle_ys = [axle.location.y for axle in axles]
     # Share one exact travel distance between both axles and translation.
     # Negative rotation around X cancels +Y velocity at the contact patch.
+    mod_amp = 0.58 if modulate else 0.0
+    mod_w = 0.44
+    has_lat = modulate and (abs(lat_amp) > 1e-4 or abs(lc_shift) > 1e-4)
     for frame, t in keys:
-        if modulate:
+        if mod_amp:
             travel = speed * t + mod_amp * (sin(mod_w * t + phase) - sin(phase)) / mod_w
-            accel = mod_amp * mod_w * cos(mod_w * t + phase)
+            v_long = speed + mod_amp * cos(mod_w * t + phase)
+            accel = -mod_amp * mod_w * sin(mod_w * t + phase)
         else:
             travel = t * speed
+            v_long = speed
             accel = 0.0
         y = y0 + travel / hypot(1, slope)
+        lat = lat_bias
+        dlat_dt = 0.0
+        if has_lat:
+            lat += lat_amp * sin(lat_w * t + phase * 1.3)
+            dlat_dt += lat_amp * lat_w * cos(lat_w * t + phase * 1.3)
+            if abs(lc_shift) > 1e-4:
+                u = max(0.0, min(1.0, (t - lc_t0) / lc_dur))
+                lat += lc_shift * (u * u * (3.0 - 2.0 * u))
+                if 0.0 < u < 1.0:
+                    dlat_dt += lc_shift * (6.0 * u * (1.0 - u)) / lc_dur
+        x = S.mid(y) + offset + lat
+        yaw = -atan(slope + dlat_dt / max(v_long, 1.0)) if has_lat else base_yaw
+        roll = road_crown_roll(x, y) - (0.018 * dlat_dt if has_lat else 0.0)
+        cos_r = max(cos(roll), 1e-6)
         if frame > 1:
             heave, pitch = suspension(y, speed, phase)
+            # Longitudinal braking nose-dive / acceleration squat (-pitch = nose down).
             pitch -= 0.011 * accel
         else:
             heave, pitch = 0.0, 0.0
-        x = S.mid(y) + offset
         gz = S.ground_z(x, y)
         car.location = (x, y, gz + heave)
-        car.rotation_euler.x = pitch
+        car.rotation_euler = (pitch, roll, yaw)
         car.keyframe_insert("location", frame=frame)
         car.keyframe_insert("rotation_euler", index=0, frame=frame)
+        if has_lat:
+            car.keyframe_insert("rotation_euler", index=1, frame=frame)
+            car.keyframe_insert("rotation_euler", index=2, frame=frame)
         for axle, ly in zip(axles, axle_ys):
             # Keep unsprung axle center locked to local crowned road elevation + RADIUS.
             wx = x - ly * sin(yaw) + RADIUS * sin(roll) * cos(yaw)
@@ -463,39 +494,106 @@ def traffic():
         }
     )
     keys = [(f, float(physical((f - 1) / FPS))) for f in frames]
-    # Stagger the platoons. Vehicles sharing a lane keep their separation.
+    # Organic Midtown NYC platoons: tight 7-12 m nose-to-tail clusters separated by 30-60 m
+    # light-cycle gaps, per-car lateral lane bias, subtle steering drift, and occasional merges.
     for lane, (dx, speed, anchor) in enumerate(
         [
             (-3.77, 6.6, 137.6),
-            (0, 8.45, 97.5),
+            (0.0, 8.45, 97.5),
             (3.77, 7.15, 146.5),
             (7.5, 6.1, 112.0),
         ]
     ):
         y = anchor
         queue = []
+        cluster = rand.randint(2, 4)
         while y > 44:
             queue.append(y)
-            y -= rand.uniform(14, 32)
+            cluster -= 1
+            if cluster <= 0:
+                y -= rand.uniform(30, 56)
+                cluster = rand.randint(2, 4)
+            else:
+                y -= rand.uniform(7.4, 12.2)
         y = anchor + rand.uniform(19, 31)
+        cluster = rand.randint(2, 4)
         while y < 1390:
             queue.append(y)
-            y += rand.uniform(14, 35)
+            cluster -= 1
+            if cluster <= 0:
+                y += rand.uniform(32, 62)
+                cluster = rand.randint(2, 4)
+            else:
+                y += rand.uniform(7.6, 12.8)
         for i, y in enumerate(queue):
             hero_taxi = not lane and not i
-            model = (
-                models[0] if hero_taxi else rand.choice(models + models[:2])
-            )
-            drive(model, pair, dx, y, speed, keys, modulate=not hero_taxi)
+            model = models[0] if hero_taxi else rand.choice(models + models[:2])
+            if hero_taxi:
+                drive(model, pair, dx, y, speed, keys, modulate=False)
+            else:
+                lat_bias = rand.uniform(-0.34, 0.34)
+                lat_amp = rand.uniform(0.08, 0.22)
+                lat_w = rand.uniform(0.24, 0.40)
+                # Occasional realistic Midtown lane drift/merge on inner lanes, away from hero dive.
+                lc_shift = 0.0
+                if lane in (1, 2) and (y < 90 or y > 290) and rand.random() < 0.16:
+                    lc_shift = rand.choice((-1.0, 1.0)) * rand.uniform(1.15, 1.95)
+                drive(
+                    model,
+                    pair,
+                    dx,
+                    y,
+                    speed,
+                    keys,
+                    modulate=True,
+                    lat_bias=lat_bias,
+                    lat_amp=lat_amp,
+                    lat_w=lat_w,
+                    lc_shift=lc_shift,
+                    lc_t0=rand.uniform(3.0, 11.0),
+                    lc_dur=rand.uniform(3.4, 4.8),
+                )
 
-    # Cross streets wait at the light, clear of the striped crossings.
+    # Curbside parked cars and slightly angled drop-off/pickup yellow cabs along the west curb lane,
+    # staying well clear of intersections and the eagle's dive corridor (190 <= y <= 290).
+    slope = S.mid(1) - S.mid(0)
+    base_yaw = -atan(slope)
+    py = 52.0
+    while py < 1340.0:
+        near_cross = any(abs(py - cy) < 17.0 for cy in S.CROSS[:13])
+        in_dive = 190.0 <= py <= 290.0
+        if not near_cross and not in_dive and rand.random() < 0.58:
+            is_pickup_cab = rand.random() < 0.42
+            model = models[0] if is_pickup_cab else rand.choice(models[1:])
+            car, _ = instance(model, pair)
+            curb_dx = -7.65 + rand.uniform(-0.22, 0.28)
+            cx = S.mid(py) + curb_dx
+            car.location = (cx, py, S.ground_z(cx, py))
+            angle_jitter = (
+                rand.uniform(0.055, 0.135)
+                if is_pickup_cab and rand.random() < 0.45
+                else rand.uniform(-0.045, 0.045)
+            )
+            car.rotation_euler = (0.0, road_crown_roll(cx, py), base_yaw + angle_jitter)
+            py += rand.uniform(7.2, 13.5)
+        else:
+            py += rand.uniform(14.0, 26.0)
+
+    # Cross streets wait at the light in staggered, slightly imperfect two-lane Midtown queues.
     for y in S.CROSS[:13]:
         for d in (-1, 1):
-            gap = 17.8 + rand.random()
-            for i in range(rand.randint(2, 5)):
-                car, _ = instance(rand.choice(models), pair)
-                cx = S.mid(y) + d * gap
-                cy = y + d * (4 if y == 211 else 2.1)
-                car.location = (cx, cy, S.ground_z(cx, cy))
-                car.rotation_euler.z = d * pi / 2 + rand.uniform(-0.022, 0.022)
-                gap += rand.uniform(5.85, 8.7)
+            for sublane in (0, 1):
+                gap = 17.8 + rand.uniform(0.0, 2.6) + sublane * rand.uniform(1.2, 3.4)
+                count = rand.randint(2, 4) if sublane == 0 else rand.randint(1, 3)
+                for _ in range(count):
+                    car, _ = instance(rand.choice(models), pair)
+                    cx = S.mid(y) + d * gap
+                    base_cy = y + d * (4.0 if y == 211 else 2.1)
+                    cy = base_cy + d * (sublane * 2.95) + rand.uniform(-0.38, 0.38)
+                    car.location = (cx, cy, S.ground_z(cx, cy))
+                    car.rotation_euler = (
+                        0.0,
+                        0.0,
+                        d * pi / 2 + rand.uniform(-0.052, 0.052),
+                    )
+                    gap += rand.uniform(5.5, 9.6)
