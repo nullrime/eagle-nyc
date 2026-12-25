@@ -103,36 +103,38 @@ def finish(n, mode, p, c):
         cell_v = n.m("FLOOR", n.m("DIVIDE", v, 1.524))
         cell_p = n.n("ShaderNodeCombineXYZ", {0: cell_u, 1: cell_v, 2: 0.0})
         slab_var = n.n("ShaderNodeTexWhiteNoise", {"Vector": cell_p}).outputs["Value"]
-        # Concentrate post-rain wetness along the 15.2 cm curb gutter (dx ~ 9.32 m) and awning drip-line (dx ~ 13.7 m).
-        dx = n.m("ABSOLUTE", n.m("ADD", u, 92.0))
-        curb_wet = n.rng(dx, 9.32, 11.6, 0.44, 0.0, True)
-        drip_wet = n.rng(n.m("ABSOLUTE", n.m("SUBTRACT", dx, 13.7)), 0.0, 1.35, 0.34, 0.0, True)
+        # Concentrate post-rain wetness along the 15.2 cm curb gutter (dx ~ 9.32 m) and awning drip-line (dx ~ 13.7 m)
+        # using Seventh Avenue centerline mid(v) = 273 + 0.0029 * (v - 175).
+        ave_x = n.m("MULTIPLY_ADD", n.m("SUBTRACT", v, 175.0), 0.0029, 273.0)
+        dx = n.m("ABSOLUTE", n.m("SUBTRACT", u, ave_x))
+        curb_wet = n.rng(dx, 9.32, 11.7, 0.34, 0.0, True)
+        drip_wet = n.rng(n.m("ABSOLUTE", n.m("SUBTRACT", dx, 13.6)), 0.0, 1.25, 0.24, 0.0, True)
         zone_wet = n.m("MAXIMUM", curb_wet, drip_wet)
-        broad = n.noise(n.scl(p, (0.52, 0.34, 1)), 0.42, 4, 0.54)
-        detail = n.noise(n.scl(p, (1.15, 0.82, 1)), 1.55, 5, 0.56)
+        broad = n.noise(n.scl(p, (0.52, 0.34, 1)), 0.42, 4, 0.56)
+        detail = n.noise(n.scl(p, (1.15, 0.82, 1)), 1.55, 5, 0.58)
         damp_field = n.m(
             "SUBTRACT",
-            n.m("MULTIPLY_ADD", detail, 0.34, n.m("MULTIPLY", broad, 0.66)),
+            n.m("MULTIPLY_ADD", detail, 0.36, n.m("MULTIPLY", broad, 0.64)),
             zone_wet,
         )
-        dry = n.rng(damp_field, 0.16, 0.72, 0.0, 1.0, True)
+        dry = n.rng(damp_field, 0.28, 0.58, 0.0, 1.0, True)
         base = n.ramp(
             dry,
             [
-                (0.0, (0.088, 0.088, 0.091)),
-                (0.42, (0.148, 0.144, 0.140)),
-                (1.0, (0.218, 0.210, 0.198)),
+                (0.0, (0.068, 0.070, 0.075)),
+                (0.45, (0.128, 0.125, 0.122)),
+                (1.0, (0.205, 0.198, 0.186)),
             ],
         )
-        slab_tint = n.hsv(base, v=n.rng(slab_var, 0.0, 1.0, 0.84, 1.15))
-        grimy = n.mix(speckle, slab_tint, (0.042, 0.040, 0.038, 1.0))
-        base = n.hsv(grimy, v=n.rng(fine, 0.20, 0.78, 0.62, 1.24))
+        slab_tint = n.hsv(base, v=n.rng(slab_var, 0.0, 1.0, 0.74, 1.20))
+        grimy = n.mix(speckle, slab_tint, (0.032, 0.030, 0.028, 1.0))
+        base = n.hsv(grimy, v=n.rng(fine, 0.25, 0.75, 0.58, 1.28))
         agg = n.m("MULTIPLY_ADD", fine, 0.68, n.m("MULTIPLY", grit, 0.32))
-        h = n.m("SUBTRACT", n.m("MULTIPLY", agg, n.rng(dry, 0.0, 1.0, 0.14, 1.0)), edge)
+        h = n.m("SUBTRACT", n.m("MULTIPLY", agg, n.rng(dry, 0.0, 1.0, 0.10, 1.0)), edge)
         return (
-            n.mix(edge, base, (0.015, 0.013, 0.011, 1)),
-            n.rng(dry, 0.0, 1.0, 0.12, 0.82),
-            n.bump(h, 0.0048, 0.58),
+            n.mix(edge, base, (0.014, 0.012, 0.010, 1)),
+            n.rng(dry, 0.0, 1.0, 0.08, 0.82),
+            n.bump(h, 0.0056, 0.68),
         )
     if mode == "knit":
         az = n.m("ARCTAN2", n.m("SUBTRACT", v, 0.016), n.m("SUBTRACT", u, 0.009))
