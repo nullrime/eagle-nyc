@@ -4,7 +4,7 @@ A 20-second eagle’s-eye shot made in Blender Cycles. Start just inside Central
 
 [Watch the 20-second motion test with audio](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/preview.mp4) · [Download MP4](https://github.com/nullrime/eagle-nyc/raw/refs/heads/main/preview.mp4)
 
-This 448 × 252 motion test uses 145 distinct Blender frames. The camera approaches at 6 sampled frames per second, switches to 15 for the pickup and returns to 6 for the climb. The MP4 repeats frames for 30 fps playback. Production renders use 600 distinct frames. If the video player fails, [watch the short loop](pickup.gif) or [inspect the two larger frames](contact.jpg).
+This 448 × 252 motion test contains 165 distinct Blender frames. The braking stroke, grab and recovery (12.67–17.67 s) use 15 sampled frames per second. The rest uses 6. The MP4 repeats frames for 30 fps playback. Production renders use 600 distinct frames. If the video player fails, [watch the braking loop](braking.gif) or [inspect the two larger frames](contact.jpg).
 
 [![Six test frames, from the helicopter to the pickup on Seventh Avenue](preview.jpg)](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/preview.mp4)
 
