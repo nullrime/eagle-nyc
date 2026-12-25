@@ -141,6 +141,35 @@ def _fire_hydrant(g, x, y):
     g.rod(hydrant_silver, (x, y - 0.13, z + 0.44), (x, y + 0.13, z + 0.44), 0.048, 8)
 
 
+def _litter_basket(g, x, y, z=GROUND):
+    """NYC DSNY slatted dark-green galvanized corner litter basket (0.56 m rim, 0.86 m tall)."""
+    # Tapered dark liner core + base ring + flared top rim + 10 vertical steel ribs
+    g.rod(W.black, (x, y, z + 0.04), (x, y, z + 0.80), 0.20, 12, 0.245)
+    g.rod(green, (x, y, z), (x, y, z + 0.055), 0.225, 14, 0.225)
+    g.rod(green, (x, y, z + 0.81), (x, y, z + 0.865), 0.275, 14, 0.285)
+    g.rod(green, (x, y, z + 0.42), (x, y, z + 0.455), 0.252, 14, 0.254)
+    for j in range(10):
+        a = tau * j / 10
+        g.rod(
+            green,
+            (x + 0.218 * cos(a), y + 0.218 * sin(a), z + 0.04),
+            (x + 0.272 * cos(a), y + 0.272 * sin(a), z + 0.83),
+            0.011,
+            4,
+        )
+
+
+def _muni_meter(g, x, y, z=GROUND):
+    """NYC DOT ParkNYC / Muni-Meter pay-and-display kiosk (0.34 x 0.28 x 1.62 m)."""
+    g.box(curb_granite, x, y, z + 0.05, 0.42, 0.36, 0.10)
+    g.box(green, x, y, z + 0.82, 0.34, 0.28, 1.44)
+    # Slanted solar cap + dark faceplate bezel + keypad/receipt slot
+    g.box(W.black, x, y, z + 1.56, 0.36, 0.30, 0.08)
+    g.box(W.steel, x, y - 0.145, z + 1.16, 0.24, 0.018, 0.34)
+    g.box(W.black, x, y - 0.156, z + 1.24, 0.17, 0.012, 0.11)
+    g.box(W.paint, x, y - 0.154, z + 1.40, 0.22, 0.012, 0.07)
+
+
 def _subway_railing(g, x, y0, y1):
     """Classic NYC green cast-iron subway entrance railing along sidewalk edge."""
     z = GROUND
@@ -240,6 +269,16 @@ def paving():
             # Cast-iron NYC fire hydrant on east/west sidewalk near intersection (clear of eagle)
             if a in (123, 297, 376, 455) and k == -1:
                 _fire_hydrant(g, X + k * (HALF_ROAD + 0.75), y_start + 4.8)
+            # NYC DSNY corner litter baskets (set back 0.82 m from curb, outside flight corridor)
+            if block_len > 26:
+                bx = X + k * (HALF_ROAD + 0.82)
+                if not (k == -1 and 220 <= y_start + 2.2 <= 258):
+                    _litter_basket(g, bx, y_start + 2.2)
+                if not (k == -1 and 220 <= y_end - 2.2 <= 258):
+                    _litter_basket(g, bx, y_end - 2.2)
+            # NYC DOT ParkNYC Muni-Meter kiosks mid-block along curb
+            if block_len > 36 and not (k == -1 and a == 211):
+                _muni_meter(g, X + k * (HALF_ROAD + 0.72), (y_start + y_end) / 2)
 
         # Real NYC DOT 4 southbound travel lanes (3.05 m inner, 3.35 m outer)
         # Dashed lane dividers at -3.05, 0.0, +3.05 (10 ft dash, 30 ft cycle -> 3.05 m / 9.14 m)
@@ -323,6 +362,10 @@ def paving():
                 g.box(
                     W.tail, x - 0.092 + 0.056 * j, cy - 0.26, 17.44, 0.028, 0.02, 0.205
                 )
+            # ADA pedestrian push-button housing + instructional placard at 1.07 m above sidewalk
+            g.box(yellow, x, cy - 0.13, GROUND + 1.07, 0.13, 0.09, 0.21)
+            g.rod(W.steel, (x, cy - 0.175, GROUND + 1.03), (x, cy - 0.195, GROUND + 1.03), 0.026, 10)
+            g.box(W.paint, x, cy - 0.178, GROUND + 1.13, 0.10, 0.012, 0.085)
 
     # 57th St - 7th Ave subway station entrance railing on west sidewalk south of W 57th
     _subway_railing(g, mid(230) - HALF_ROAD - 4.4, 232.0, 239.0)
@@ -551,6 +594,15 @@ def cart():
     g.box(W.black, 0, -1.138, 1.565, 1.28, 0.078, 0.145)
     for sx in (-0.58, 0.58):
         g.rod(metal, (sx, -1.10, 1.28), (sx, -1.10, 1.62), 0.016, 6)
+    # Pneumatic spoked cart wheels + steel axle under main skirt (visible beside customer in 461/481)
+    g.rod(W.steel, (-0.72, -0.46, 0.24), (0.72, -0.46, 0.24), 0.022, 8)
+    for wx in (-0.67, 0.67):
+        g.rod(W.black, (wx - 0.042, -0.46, 0.24), (wx + 0.042, -0.46, 0.24), 0.24, 18)
+        g.rod(metal, (wx - 0.046, -0.46, 0.24), (wx + 0.046, -0.46, 0.24), 0.155, 16)
+        g.rod(W.steel, (wx - 0.052, -0.46, 0.24), (wx + 0.052, -0.46, 0.24), 0.045, 10)
+    # Rear propane cylinder + brass collar tucked inside vendor-side push frame
+    g.rod(hydrant_silver, (-0.32, 1.32, 0.34), (-0.32, 1.32, 0.78), 0.145, 14)
+    g.rod(metal, (-0.32, 1.32, 0.78), (-0.32, 1.32, 0.87), 0.095, 12)
     # Vendor counter clutter: napkin dispenser, foil-wrapped bun stack, tongs & condiment tray
     g.box(metal, 0.34, 0.52, 1.36, 0.14, 0.19, 0.16)
     g.box(W.paint, 0.34, 0.52, 1.36, 0.11, 0.196, 0.11)
