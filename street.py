@@ -657,11 +657,14 @@ def cart():
 
 
 def avenue_facades():
-    """Add recessed mullions, spandrel stringcourses & parapet coping across the 7th Ave corridor."""
+    """Frame 7th Ave corridor buildings with corner pilasters, storefront cornices & parapet coping.
+
+    Never places arbitrary mid-wall piers or stringcourses that would clash with world.py's
+    per-material procedural window pitch.
+    """
     import blocks
 
     g = Batch()
-    mullion = W.solid("Avenue mullion", (0.045, 0.042, 0.040), 0.42, 0.35)
     trims = [
         W.solid("Avenue limestone", (0.34, 0.30, 0.26), 0.78),
         W.solid("Avenue granite", (0.19, 0.185, 0.18), 0.66),
@@ -669,16 +672,13 @@ def avenue_facades():
         W.solid("Avenue precast", (0.26, 0.26, 0.255), 0.74),
     ]
     for bid, (u, v), (x, y), (nx, ny), length, top, is_hero in blocks.avenue_relief_specs():
-        tx, ty = (x - u) / length, (y - v) / length
         trim = trims[int(bid) % len(trims)]
-        base_z = GROUND + 4.8
-        # Storefront cornice + floor-by-floor (hero) or every-2nd-floor (corridor) spandrel stringcourses
-        step_z = 3.6 if is_hero else 7.2
-        z = base_z
-        floor_idx = 0
-        while z < top - 1.4:
-            depth = 0.34 if floor_idx == 0 else (0.24 if floor_idx % 3 == 0 else 0.17)
-            height = 0.40 if floor_idx == 0 else (0.28 if floor_idx % 3 == 0 else 0.20)
+        base_z = GROUND + 4.9
+        # Ground-floor storefront cornice band (aligned to z = GROUND + 4.9 m retail transition)
+        for z, depth, height in [
+            (base_z, 0.34, 0.42),
+            (top + 0.06, 0.40, 0.48),
+        ]:
             ox, oy = nx * depth, ny * depth
             hz = height * 0.5
             p0 = (u, v, z - hz)
@@ -692,29 +692,11 @@ def avenue_facades():
             g.face(trim, p3, p2, q2, q3)
             g.face(trim, q0, q1, q2, q3)
             g.face(trim, p0, p3, p2, p1)
-            z += step_z
-            floor_idx += 1
-        # Stepped parapet coping at roofline
-        ox, oy = nx * 0.40, ny * 0.40
-        p0, p1 = (u, v, top - 0.18), (x, y, top - 0.18)
-        p2, p3 = (x + ox, y + oy, top - 0.18), (u + ox, v + oy, top - 0.18)
-        q0, q1 = (u, v, top + 0.30), (x, y, top + 0.30)
-        q2, q3 = (x + ox, y + oy, top + 0.30), (u + ox, v + oy, top + 0.30)
-        g.face(trim, p3, p2, q2, q3)
-        g.face(trim, q0, q1, q2, q3)
-        g.face(trim, p0, p3, p2, p1)
-        # Vertical masonry piers + dark bronze recessed center mullions
-        bay_w = 3.4 if is_hero else 4.8
-        n_bays = max(3, int(round(length / bay_w)))
-        for k in range(n_bays + 1):
-            s = length * k / n_bays
-            px, py = u + tx * s + nx * 0.10, v + ty * s + ny * 0.10
-            g.rod(trim, (px, py, base_z), (px, py, top - 0.2), 0.13, 4)
-            if is_hero and k < n_bays:
-                ms = length * (k + 0.5) / n_bays
-                mx, my = u + tx * ms + nx * 0.055, v + ty * ms + ny * 0.055
-                g.rod(mullion, (mx, my, base_z), (mx, my, top - 0.8), 0.045, 4)
-    g.done("7th Ave • corridor masonry relief")
+        # Clean building corner pilasters only (never slicing through window bays)
+        for cx, cy in ((u, v), (x, y)):
+            px, py = cx + nx * 0.12, cy + ny * 0.12
+            g.rod(trim, (px, py, base_z), (px, py, top - 0.15), 0.16, 4)
+    g.done("7th Ave • corridor cornice and parapet framing")
 
 
 def stage(sc):
