@@ -317,6 +317,8 @@ def grab(tray):
                     rot,
                 )
     finish(g, "Scaled ankle", foot)
+    from plumage import leggings
+    leggings(foot,plumage+[solid("Sunlit down",(.155,.084,.039),.69)])
     for x, s in [(-0.038, 1), (0.001, 1), (0.04, 1), (-0.013, -1)]:
         digit = node("Flexing toe", (x, 0, 0.078), foot)
         tube(

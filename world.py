@@ -341,95 +341,10 @@ def eagle(sc):
     cam.data.dof.use_dof = True
     cam.data.dof.focus_distance = 74
     cam.data.dof.aperture_fstop = 7.1
-    dark = [
-        solid(
-            "Umber " + str(i),
-            (0.029 + 0.012 * i, 0.015 + 0.007 * i, 0.008 + 0.005 * i),
-            mode="plume",
-        )
-        for i in range(5)
-    ]
-    shaft = solid("Rachis", (0.142, 0.085, 0.044))
+    from plumage import wing as make_wing
+
     bill = solid("Keratin", (0.91, 0.42, 0.029), 0.34)
-    # Body local coordinates: -Z is forward. Each primary has a cambered vane,
-    # separate shaft, variable lengths and a fine scalloped trailing edge.
-    wings = []
-    for sign in (-1, 1):
-        g = Batch()
-        spread = []
-        for layer in range(3):
-            count = (11, 15, 20)[layer]
-            for i in range(count):
-                u = i / (count - 1)
-                L = (0.95, 0.63, 0.45)[layer] * (1 - 0.39 * u)
-                if layer == 0:
-                    L *= (
-                        0.88,
-                        1.0,
-                        1.035,
-                        1.0,
-                        0.96,
-                        0.955,
-                        0.94,
-                        0.92,
-                        0.89,
-                        0.87,
-                        0.82,
-                    )[i]
-                sweep = 0.48 - 1.11 * u
-                w = (0.066, 0.058, 0.048)[layer]
-
-                def feather(f, v):
-                    edge = (
-                        w
-                        * (sin(pi * (0.01 + 0.98 * f)) ** 0.61)
-                        * (1 + 0.03 * sin(88 * f + i))
-                    )
-                    return (
-                        sign * (0.063 + L * f + u * 0.14),
-                        0.036 * layer
-                        + 0.075 * sin(f * pi)
-                        - 0.031 * v * v
-                        - 0.037 * f * f
-                        + 0.012 * sin(i * 1.73) * f,
-                        -0.17
-                        + u * 0.35
-                        - sweep * L * f
-                        + v * edge
-                        - 0.126 * f * f
-                        + 0.075 * layer,
-                    )
-
-                m = pick(dark)
-                first = len(g.v)
-                for j in range(18):
-                    a, b = j / 18, (j + 1) / 18
-                    for v in [-1, -0.38, 0, 0.32]:
-                        e = {-1: -0.38, -0.38: 0, 0: 0.32, 0.32: 1}[v]
-                        g.face(
-                            m,
-                            feather(a, v),
-                            feather(b, v),
-                            feather(b, e),
-                            feather(a, e),
-                        )
-                    if j < 16:
-                        g.rod(shaft, feather(a, 0), feather(b, 0), 0.0025 * (1 - a), 4)
-                # Adjacent feather shafts fan out from the wrist while braking.
-                for vx, vy, vz in g.v[first:]:
-                    f = max(0, (abs(vx) - 0.063 - u * 0.14) / L)
-                    spread.append(
-                        (0.0, 0.062 * sin(1.5 * i) * f**2, (u - 0.43) * 0.31 * f**2)
-                    )
-        o = g.done("Right primaries" if sign == 1 else "Left primaries")
-        o.rotation_mode = "QUATERNION"
-        o.shape_key_add(name="Glide")
-        key = o.shape_key_add(name="Spread outer primaries")
-        opening = np.asarray(spread, dtype=np.float32)
-        coords = np.empty_like(opening)
-        o.data.vertices.foreach_get("co", coords.ravel())
-        key.data.foreach_set("co", (coords + opening).ravel())
-        wings.append((o, sign, opening))
+    wings = [make_wing(sign) for sign in (-1,1)]
     g = Batch()
     # Slim upper edge of a hooked bill at the bottom of the field of view.
     for i in range(18):

@@ -253,6 +253,7 @@ def main():
             (ROOT / i).read_bytes()
             for i in [
                 "world.py",
+                "plumage.py",
                 "street.py",
                 "action.py",
                 "customer.py",
