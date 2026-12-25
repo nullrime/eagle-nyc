@@ -266,8 +266,14 @@ def pose(t):
     bank_rate = 0.0
     if t > dt:
         bank_rate = (bank - path(t - dt)[5]) / dt
+    # Physically damped Midtown canyon crosswind & wing-flare buffet (frames 334-431),
+    # cleanly tapered to zero before the 461-484 focus lock.
+    canyon_env = ease(t, 10.6, 11.4) * (1.0 - ease(t, 14.55, 14.92))
+    flare_brake = ease(t, 12.95, 13.94) * ease(info["resistance"], 0.3, 5.15)
     buffet = q_scale * np.array(
         [0.014 * wind[0], 0.009 * wind[1], 0.011 * wind[2] + 0.018 * cos(3.2 * t)]
+    ) + canyon_env * flare_brake * np.array(
+        [0.008 * sin(6.1 * t), 0.0, 0.011 * sin(8.3 * t)]
     )
     heave = 0.021 * h * (0.72 + 0.28 * load) + buffet[2]
     p = np.array(
@@ -278,9 +284,32 @@ def pose(t):
         ]
     )
     head_lag = -0.045 * bank_rate
-    yaw_jolt = 0.22 * q_scale * wind[0] + 0.12 * sin(7 * t) * q_scale
-    pitch_jolt = 0.24 * h * (0.75 + 0.25 * load) + 0.16 * q_scale * wind[2]
-    roll_jolt = 0.55 * q_scale * wind[1] + head_lag
+    yaw_jolt = (
+        0.22 * q_scale * wind[0]
+        + 0.12 * sin(7 * t) * q_scale
+        + canyon_env
+        * q_scale
+        * (0.28 * wind[0] * cos(4.9 * t) + 0.16 * flare_brake * sin(6.4 * t))
+    )
+    pitch_jolt = (
+        0.24 * h * (0.75 + 0.25 * load)
+        + 0.16 * q_scale * wind[2]
+        + canyon_env
+        * (
+            -0.42 * flare_brake * (0.65 + 0.35 * cos(7.8 * t))
+            + 0.38 * q_scale * wind[2] * sin(4.3 * t)
+        )
+    )
+    roll_jolt = (
+        0.55 * q_scale * wind[1]
+        + head_lag
+        + canyon_env
+        * q_scale
+        * (
+            0.95 * wind[0]
+            + 0.55 * sin(5.6 * t + 0.04 * y) * (0.45 + 0.55 * flare_brake)
+        )
+    )
     snatch_yaw = snatch_pitch = snatch_roll = 0.0
     if t > GRAB:
         dt_g = t - GRAB
