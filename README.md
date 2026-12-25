@@ -14,7 +14,9 @@ Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright
 
 ![The close pass on Seventh Avenue](pickup.gif)
 
-The customer turns his head toward the approaching eagle, then recoils from the waist as the meal leaves his hand. The character study below uses the same camera and lighting for both models. The updated model is on the right.
+The previous hand-built character is on the left. The right shows the new customer under the same camera and lights. The shirt, face and jeans come from [Sig Piccolo Low Def](https://sketchfab.com/3d-models/sig-piccolo-low-def-0e27fc9592af46f6b82d2ce7255ef1d8) by [De Artis Digitale](https://sketchfab.com/ironivan), adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [source and changes](DATA.md#customer-scan).
+
+Both hands were in pockets in the scan. The Blender script builds a new arm, watch and gripping fingers for the tray. The customer looks up, lifts his brows and leans away. These movements are hand-keyed. Fine facial detail is limited by the scan’s single 1024 × 1024 texture. The background pedestrians still use simplified geometry.
 
 ![Original and updated customer, rendered at the same distance](customer.jpg)
 
@@ -80,10 +82,10 @@ For an extended flight through Times Square, add `--seconds 90` to each command.
 
 ## Other commands
 
-- `bash fly.command verify` checks both timelines, speeds, modeled support load, landmark elevations, pickup framing and camera clearance from the building volumes. It renders nothing.
+- `bash fly.command verify` checks both timelines, speeds, modeled support load, landmark elevations, pickup framing and camera clearance from the building volumes. It also checks the customer’s planted feet over 114 frames, checks grip alignment at frame 481 and tests the four toes against the hand mesh at every frame from 471 through 491. It renders nothing.
 - `bash fly.command check` renders inexpensive keyframes. The built scene also samples feather clearance against simplified volumes for the customer’s head and torso.
 - `bash fly.command rush` renders a 640 × 360 movie at 30 fps. This takes longer than the animatic.
 - `bash fly.command scene` saves an editable Blender scene. Select camera view to inspect the route.
 - Linux users can omit `--device metal` to auto-detect a device. Windows users can replace `bash fly.command` with `.\fly.cmd`. To select a particular Blender installation, set `BLENDER` to its executable path.
 
-The mesh and node helpers in vendor/bl.py and camera matrix routine in flight.py come from [Zambrini’s Squirrel View](https://github.com/Zambrini/squirrel-view-opus-5-6/tree/58a137cf65fce8c2e81041c948b04234eba3e2e8). See [vendor/LICENSE](vendor/LICENSE). The character uses a cropped CC0 [MakeHuman head mesh](DATA.md#portrait). Python synthesizes the wind, wingbeats, rotor and street sounds.
+The mesh and node helpers in vendor/bl.py and camera matrix routine in flight.py come from [Zambrini’s Squirrel View](https://github.com/Zambrini/squirrel-view-opus-5-6/tree/58a137cf65fce8c2e81041c948b04234eba3e2e8). See [vendor/LICENSE](vendor/LICENSE). The earlier comparison model used a cropped CC0 [MakeHuman head mesh](DATA.md#portrait). Python synthesizes the wind, wingbeats, rotor and street sounds.

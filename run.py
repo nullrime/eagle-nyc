@@ -205,9 +205,12 @@ def export():
         frame_start=len(shots) - 4 * r.fps + 1,
         frame_end=len(shots) + 1,
     )
-    credit.text = "Map data © OpenStreetMap contributors  ·  openstreetmap.org/copyright  ·  NYC Open Data"
+    credit.text = (
+        "© OpenStreetMap contributors · openstreetmap.org/copyright · NYC Open Data\n"
+        "Adapted scan by De Artis Digitale · CC BY 4.0 · github.com/nullrime/eagle-nyc"
+    )
     credit.font_size = max(10, int(w * 0.0135))
-    credit.location = (0.5, 0.045)
+    credit.location = (0.5, max(0.055, 17 / r.resolution_y))
     credit.use_shadow = True
     credit.color = (1, 1, 1, 0.95)
     sc.view_settings.view_transform = "Standard"
@@ -236,6 +239,9 @@ def main():
 
         check()
     if args.mode == "verify":
+        from check_pickup import check as verify_pickup
+
+        verify_pickup()
         return
     ver = hashlib.sha256(
         b"".join(
@@ -245,6 +251,8 @@ def main():
                 "street.py",
                 "action.py",
                 "customer.py",
+                "data/lunch.jpg",
+                "data/lunch.npz",
                 "timing.py",
                 "extras.py",
                 "flight.py",

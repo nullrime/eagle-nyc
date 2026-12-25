@@ -3,7 +3,7 @@
 import bpy, bmesh, random
 import numpy as np
 from math import sin, cos, pi, tau
-from mathutils import Vector
+from mathutils import Vector, Matrix
 import world as W
 from world import Batch, solid
 from flight import FPS, GRAB, FOOD, ease, pose
@@ -188,33 +188,99 @@ def catch_pose(t):
 
 def grab():
     food = meal()
-    amber = solid("Tarsus", (0.72, 0.31, 0.026), 0.54, mode="plume")
-    claw = solid("Horn", (0.029, 0.023, 0.021), 0.31)
+    amber = solid("Tarsus", (0.37, 0.157, 0.011), 0.54, mode="plume")
+    claw = solid("Horn", (0.013, 0.010, 0.009), 0.31)
     g = Batch()
     foot = node("Grip")
+    # Taper from the feathered leg into the exposed, scaled tarsus.
+    plumage = [
+        solid(
+            "Leg feathers " + str(i),
+            (0.031 + 0.009 * i, 0.017 + 0.005 * i, 0.009 + 0.003 * i),
+            0.76,
+            mode="plume",
+        )
+        for i in range(4)
+    ]
+    tube(
+        g,
+        plumage[0],
+        [
+            (-0.131, -0.45, -0.044),
+            (-0.135, -0.29, -0.078),
+            (-0.118, -0.235, -0.04),
+            (-0.106, -0.204, -0.009),
+        ],
+        [0.060, 0.047, 0.039, 0.028],
+        24,
+    )
+    rng = random.Random(920)
+    axis = Vector((0.35, 0.78, 0.56)).normalized()
+    across = Vector((1, -0.35 / 0.78, 0)).normalized()
+    up = across.cross(axis)
+    for tier in range(3):
+        for j in range(19):
+            a = tau * (j + 0.41 * tier) / 19
+            d = across * cos(a) + up * sin(a)
+            origin = Vector((-0.131, -0.286, -0.074)) + axis * (0.029 * tier)
+            length = rng.uniform(0.069, 0.092)
+            tangent = axis.cross(d).normalized()
+            rot = Matrix([tangent, axis, d]).transposed()
+            orb(
+                g,
+                rng.choice(plumage),
+                origin + axis * (length * 0.49) + d * (0.044 - 0.005 * tier),
+                (0.012, length * 0.55, 0.006),
+                14,
+                rot,
+            )
     tube(
         g,
         amber,
         [
-            (-0.131, -0.45, -0.044),
-            (-0.135, -0.29, -0.078),
-            (-0.08, -0.153, 0.038),
+            (-0.125, -0.26, -0.063),
+            (-0.105, -0.206, -0.009),
+            (-0.080, -0.153, 0.038),
+            (-0.046, -0.099, 0.070),
             (-0.023, -0.059, 0.087),
             (0, -0.02, 0.079),
         ],
-        [0.052, 0.037, 0.024, 0.021, 0.025],
-        16,
+        [0.026, 0.023, 0.020, 0.019, 0.019, 0.025],
+        22,
     )
-    orb(g, amber, (0, -0.015, 0.077), (0.042, 0.034, 0.016))
-    for j in range(19):
-        u = j / 19
-        orb(
-            g,
-            amber,
-            (-0.089 + 0.058 * u, -0.164 + 0.097 * u, 0.014 + 0.063 * u),
-            (0.026, 0.013, 0.016),
-            12,
+    orb(g, amber, (0, -0.012, 0.077), (0.047, 0.036, 0.018), 24)
+    scales = [
+        solid(
+            "Scute " + str(i),
+            (0.45 + 0.047 * i, 0.202 + 0.032 * i, 0.021 + 0.005 * i),
+            0.48,
+            mode="plume",
         )
+        for i in range(4)
+    ]
+    # Broad overlapping scales on the front and narrow lateral plates.
+    for a, b, ra, rb, rows in [
+        ((-0.107, -0.206, -0.009), (-0.080, -0.153, 0.038), 0.023, 0.020, 10),
+        ((-0.080, -0.153, 0.038), (-0.046, -0.099, 0.070), 0.020, 0.019, 10),
+        ((-0.046, -0.099, 0.070), (-0.023, -0.059, 0.087), 0.019, 0.019, 7),
+    ]:
+        axis = (Vector(b) - Vector(a)).normalized()
+        across = axis.cross(Vector((0, 0, 1))).normalized()
+        up = across.cross(axis)
+        for j in range(rows):
+            t = j / rows
+            p = Vector(a).lerp(Vector(b), t)
+            for theta in [-1.25, 0, 1.25]:
+                d = up * cos(theta) + across * sin(theta)
+                rot = Matrix([axis.cross(d), axis, d]).transposed()
+                orb(
+                    g,
+                    rng.choice(scales),
+                    p + d * ((1 - t) * ra + t * rb) * 0.89,
+                    (0.013, 0.0057, 0.0045),
+                    12,
+                    rot,
+                )
     finish(g, "Scaled ankle", foot)
     for x, s in [(-0.038, 1), (0.001, 1), (0.04, 1), (-0.013, -1)]:
         digit = node("Flexing toe", (x, 0, 0.078), foot)
@@ -230,6 +296,21 @@ def grab():
             [0.015, 0.012, 0.012, 0.009],
             12,
         )
+        # Digital pads over the knuckles and a darker keratin sheath.
+        for j in range(7):
+            t = j / 7
+            orb(
+                g,
+                rng.choice(scales),
+                (
+                    x * 0.155 * t,
+                    s * (0.004 + 0.044 * t),
+                    0.011 - 0.021 * t * t - 0.004 * t,
+                ),
+                (0.012 - 0.003 * t, 0.006, 0.004),
+                12,
+            )
+        orb(g, claw, (x * 0.13, s * 0.053, -0.044), (0.010, 0.009, 0.010), 14)
         tube(
             g,
             claw,
