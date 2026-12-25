@@ -8,6 +8,7 @@ sys.path.insert(0, str(ROOT))
 from flight import FPS, DURATION, mixdown
 
 GATE_FRAMES = [334, 404, 431, 461, 481, 484]
+GATE_PRESETS = {"street": GATE_FRAMES, "city": [35, 190, 265, 334, 461, 540]}
 
 
 def build_id_sources():
@@ -57,6 +58,12 @@ p.add_argument("--out", type=Path, default=ROOT / "output")
 p.add_argument("--start", type=int, default=1)
 p.add_argument("--end", type=int)
 p.add_argument("--frames", type=int, nargs="+")
+p.add_argument(
+    "--preset",
+    choices=sorted(GATE_PRESETS),
+    default="street",
+    help="Frame set for gate mode when --frames is not passed",
+)
 args = p.parse_args(sys.argv[sys.argv.index("--") + 1 :])
 FRAMES = args.seconds * FPS
 
@@ -278,19 +285,19 @@ def export():
     log("Ready", out / "eagle-nyc.mp4")
 
 
-def gate_contact(ids):
+def gate_contact(ids, name="gate-contact.jpg"):
     ids = list(ids)
     if len(ids) != 6:
-        log(f"Skipping gate-contact.jpg ({len(ids)} frames, need 6)")
+        log(f"Skipping {name} ({len(ids)} frames, need 6)")
         return
     if shutil.which("ffmpeg") is None:
-        log("ffmpeg not on PATH; skipping gate-contact.jpg")
+        log(f"ffmpeg not on PATH; skipping {name}")
         return
     paths = [frame(i) for i in ids]
     if not all(valid(p) for p in paths):
-        log("Not all gate frames ready; skipping gate-contact.jpg")
+        log(f"Not all gate frames ready; skipping {name}")
         return
-    dest = out / "gate-contact.jpg"
+    dest = out / name
     labels = [
         f"[{n}]drawtext=text='{i}':x=24:y=h-th-24:fontsize=42:"
         f"fontcolor=white:borderw=3:bordercolor=black[v{n}]"
@@ -320,7 +327,7 @@ def gate_contact(ids):
     try:
         subprocess.run(cmd, check=True, capture_output=True)
     except (OSError, subprocess.CalledProcessError) as err:
-        log("Could not build gate-contact.jpg:", err)
+        log(f"Could not build {name}:", err)
         return
     log("Ready", dest)
 
@@ -382,7 +389,7 @@ def main():
         + extra,
         "preview": [1, 26, 141, 336, 392, 438, 453, 463, 477, 481, 490, 540, 600]
         + extra,
-        "gate": GATE_FRAMES,
+        "gate": GATE_PRESETS[args.preset],
         "bench": [26, 156, 334, 432, 481, 556] + extra,
     }.get(args.mode, range(args.start, args.end + 1))
     if args.mode == "bench":
@@ -433,7 +440,12 @@ def main():
         (out / "benchmark.txt").write_text(result)
         log(result)
     if args.mode == "gate":
-        gate_contact(ids)
+        contact = (
+            "gate-city-contact.jpg"
+            if args.preset == "city" and not args.frames
+            else "gate-contact.jpg"
+        )
+        gate_contact(ids, name=contact)
     if args.mode in ("animatic", "review", "rush", "render") and all(
         valid(frame(i)) for i in shots
     ):
