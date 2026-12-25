@@ -28,6 +28,17 @@ def fabric_and_skin():
     color = n.n(
         "ShaderNodeVectorMath", {0: base, 1: (1.75, 1.08, 0.90)}, operation="MULTIPLY"
     )
+    # The source texture contains a fixed row of bright teeth. As the jaw
+    # drops, shade the opening between the lips in the scan's rest coordinates.
+    mouth = n.n("ShaderNodeAttribute", attribute_name="Lip coordinates").outputs[
+        "Vector"
+    ]
+    span = n.n("ShaderNodeVectorMath", {0: mouth}, operation="LENGTH").outputs["Value"]
+    shade = n.rng(span, 0.71, 1.08, 1.0, 0.0, True)
+    depth = n.mix(
+        n.rng(span, 0.2, 0.96), (0.009, 0.0015, 0.0017, 1), (0.063, 0.011, 0.008, 1)
+    )
+    color = n.mix(shade, color, depth)
     r, _, b = n.n("ShaderNodeSeparateXYZ", {0: color}).outputs[:]
     warm = n.m("GREATER_THAN", r, b)
     coord = n.n("ShaderNodeTexCoord").outputs["Generated"]
@@ -81,17 +92,26 @@ def reaction(body, xyz):
         np.exp(-(((mid - 0.031) / 0.021) ** 2) - ((z - 1.639) / 0.023) ** 2) * cheek
     )
     brow = np.exp(-(((mid - 0.034) / 0.025) ** 2) - ((z - 1.732) / 0.017) ** 2) * cheek
-    jaw = smooth(1.65, 1.625, z) * smooth(1.55, 1.6, z) * cheek
+    jaw = (
+        smooth(1.644, 1.629, z)
+        * smooth(1.55, 1.60, z)
+        * smooth(0.069, 0.016, np.abs(x - 0.003))
+        * cheek
+    )
+    aperture = (
+        np.exp(-(((x - 0.003) / 0.019) ** 2) - ((z - 1.636) / 0.007) ** 2) * cheek
+    )
     body.shape_key_add(name="Rest")
     key = body.shape_key_add(name="Notice the eagle")
     altered = xyz.copy()
-    altered[:, 2] += 0.004 * brow - 0.0105 * corners - 0.008 * jaw
+    altered[:, 2] += 0.006 * brow - 0.009 * corners - 0.011 * jaw
     altered[:, 0] -= 0.004 * corners * np.sign(x - 0.011)
+    altered[:, 1] += 0.004 * aperture + 0.002 * jaw
     key.data.foreach_set("co", altered.ravel())
     animate(
         key,
         "value",
-        [(13.94, 0.37), (15.075, 0.46), (15.22, 1.0), (15.49, 0.89)],
+        [(13.94, 0.10), (15.075, 0.16), (15.22, 1.0), (15.49, 0.89)],
     )
 
 
@@ -121,6 +141,9 @@ def costume(root, waist, head, sleeve):
     me.from_pydata(xyz.tolist(), [], tri.tolist())
     me.uv_layers.new().data.foreach_set("uv", uv.ravel())
     me.polygons.foreach_set("use_smooth", np.ones(len(tri), bool))
+    local = me.attributes.new("Lip coordinates", "FLOAT_VECTOR", "POINT")
+    lip = (xyz - np.array([0.003, -0.106, 1.635])) / np.array([0.026, 0.026, 0.0065])
+    local.data.foreach_set("vector", lip.astype(np.float32).ravel())
     me.materials.append(fabric_and_skin())
     me.update()
     body = obj(me)
@@ -264,9 +287,10 @@ def palm():
             (0.058, -0.026, 0.018),
             (0.09, -0.043, 0.044),
             (0.106, -0.047, 0.072),
-            (0.118, -0.053, 0.094),
+            (0.118, -0.053, 0.091),
+            (0.120, -0.052, 0.097),
         ],
-        [0.024, 0.018, 0.014, 0.009],
+        [0.024, 0.018, 0.014, 0.009, 0.001],
         14,
     )
     finish(g, "Fingers and thumb", hand)
