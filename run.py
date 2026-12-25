@@ -1,11 +1,12 @@
 """Invoke with Blender in background mode. See README.md."""
 
-import bpy, sys, os, time, argparse, json, hashlib, shutil
+import bpy, sys, os, time, argparse, hashlib, shutil
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
-from flight import FPS, FRAMES, mixdown
+from flight import FPS, DURATION, mixdown
+
 
 p = argparse.ArgumentParser()
 p.add_argument(
@@ -19,19 +20,35 @@ p.add_argument(
         "scene",
         "verify",
         "animatic",
+        "rush",
     ],
 )
-p.add_argument("--quality", choices=["hd", "4k", "master"], default="4k")
+p.add_argument("--quality", choices=["quick", "hd", "4k", "master"], default="hd")
 p.add_argument(
     "--device",
     default="auto",
     choices=["auto", "cpu", "metal", "optix", "cuda", "hip", "oneapi"],
 )
+p.add_argument("--seconds", type=int, choices=[20, DURATION], default=20)
+p.add_argument(
+    "--hourly",
+    type=float,
+    default=0,
+    help="Optional compute price per hour for a benchmark estimate",
+)
 p.add_argument("--out", type=Path, default=ROOT / "output")
 p.add_argument("--start", type=int, default=1)
-p.add_argument("--end", type=int, default=FRAMES)
+p.add_argument("--end", type=int)
 p.add_argument("--frames", type=int, nargs="+")
 args = p.parse_args(sys.argv[sys.argv.index("--") + 1 :])
+FRAMES = args.seconds * FPS
+
+if args.end is None:
+    args.end = FRAMES
+if args.hourly < 0:
+    p.error("Hourly price must be nonnegative")
+
+
 if not 1 <= args.start <= args.end <= FRAMES:
     p.error("Invalid range")
 if args.frames and not all(1 <= n <= FRAMES for n in args.frames):
@@ -45,18 +62,22 @@ r.resolution_percentage = 100
 sc.frame_start = 1
 sc.frame_end = FRAMES
 spec = {
+    "quick": (1280, 32, 0.043),
     "hd": (1920, 96, 0.021),
     "4k": (3840, 256, 0.009),
     "master": (3840, 768, 0.004),
     "preview": (960, 16, 0.061),
-    "animatic": (448, 2, 0.3),
+    "animatic": (448, 3, 0.3),
+    "rush": (640, 12, 0.1),
     "check": (480, 4, 0.13),
 }
-preset = args.mode if args.mode in ("preview", "check", "animatic") else args.quality
+preset = (
+    args.mode if args.mode in ("preview", "check", "animatic", "rush") else args.quality
+)
 w, samples, thresh = spec[preset]
 r.resolution_x = w
 r.resolution_y = w * 9 // 16
-out = args.out.resolve() / preset
+out = args.out.resolve() / "west57" / f"{args.seconds}s" / preset
 out.mkdir(parents=True, exist_ok=True)
 
 
@@ -112,7 +133,7 @@ def init():
     except TypeError:
         c.use_denoising = False
         log("No OIDN on this Blender build. Use official Blender for denoising.")
-    c.max_bounces = 1 if preset == "animatic" else 8
+    c.max_bounces = 2 if preset == "animatic" else 8
     c.diffuse_bounces = 3
     c.glossy_bounces = 4
     c.transmission_bounces = 4
@@ -125,7 +146,7 @@ def init():
     r.image_settings.file_format = "PNG"
     r.image_settings.color_mode = "RGB"
     r.image_settings.color_depth = (
-        "8" if preset in ("check", "preview", "animatic") else "16"
+        "8" if preset in ("check", "preview", "animatic", "rush") else "16"
     )
     r.image_settings.compression = 18
     sc.view_settings.view_transform = "AgX"
@@ -137,6 +158,7 @@ def init():
     import world
 
     world.build(sc)
+    sc.frame_end = FRAMES
     sc.frame_set(1)
 
 
@@ -159,6 +181,7 @@ shots = range(1, FRAMES + 1, step)
 
 
 def export():
+    r.use_motion_blur = False
     r.fps = FPS // step
     sc.frame_end = len(shots)
     missing = [i for i in shots if not valid(frame(i))]
@@ -167,7 +190,7 @@ def export():
             f"{len(missing)} frames missing or incomplete, starting with {missing[0]}"
         )
     wav = out / "wind.wav"
-    mixdown(wav)
+    mixdown(wav, args.seconds)
     seq = sc.sequence_editor_create()
     strips = seq.strips if hasattr(seq, "strips") else seq.sequences
     clip = strips.new_image("Flight", str(frame(1)), 1, 1)
@@ -183,7 +206,7 @@ def export():
         frame_end=len(shots) + 1,
     )
     credit.text = "Map data © OpenStreetMap contributors  ·  openstreetmap.org/copyright  ·  NYC Open Data"
-    credit.font_size = int(w * 0.0135)
+    credit.font_size = max(10, int(w * 0.0135))
     credit.location = (0.5, 0.045)
     credit.use_shadow = True
     credit.color = (1, 1, 1, 0.95)
@@ -208,7 +231,7 @@ def export():
 
 
 def main():
-    if args.mode in ("verify", "animatic", "bench", "render"):
+    if args.mode in ("verify", "animatic", "rush", "bench", "render"):
         from verify import check
 
         check()
@@ -219,6 +242,10 @@ def main():
             (ROOT / i).read_bytes()
             for i in [
                 "world.py",
+                "street.py",
+                "action.py",
+                "timing.py",
+                "extras.py",
                 "flight.py",
                 "vendor/bl.py",
                 "run.py",
@@ -237,19 +264,32 @@ def main():
         marker.write_text(ver)
     if args.mode == "export":
         return export()
-    if args.mode in ("animatic", "render") and all(valid(frame(i)) for i in shots):
+    if args.mode in ("animatic", "rush", "render") and all(
+        valid(frame(i)) for i in shots
+    ):
         return export()
     init()
     if args.mode == "scene":
         r.filepath = str(out / "manual_")
         bpy.ops.wm.save_as_mainfile(filepath=str(out / "eagle-nyc.blend"))
         return
+    long = args.seconds == DURATION
+    extra = [1141, 1961, 2171, 2381, 2696] if long else []
     ids = args.frames or {
         "animatic": shots,
-        "check": [1, 170, 363, 545, 880],
-        "preview": [1, 90, 171, 265, 366, 534, 654, 807, 900],
-        "bench": [164, 331, 548, 855],
+        "check": [1, 26, 118, 298, 392, 426, 448, 469, 478, 481, 486, 499, 538, 600]
+        + extra,
+        "preview": [1, 26, 141, 336, 392, 438, 463, 477, 481, 490, 540, 600] + extra,
+        "bench": [26, 156, 334, 432, 481, 556] + extra,
     }.get(args.mode, range(args.start, args.end + 1))
+    if args.mode == "bench":
+        sc.frame_set(1)
+        log("Warming up Cycles")
+        r.resolution_percentage = 10
+        sc.cycles.samples = 1
+        bpy.ops.render.render()
+        r.resolution_percentage = 100
+        sc.cycles.samples = samples
     durations = []
     for i in ids:
         path = frame(i)
@@ -268,12 +308,24 @@ def main():
         durations.append(time.monotonic() - start)
         log(f"{i}/{FRAMES}   {durations[-1]:.2f}s  {path.name}")
     if args.mode == "bench" and durations:
-        hrs = sum(durations) / len(durations) * FRAMES / 3600
-        gb = sum(frame(i).stat().st_size for i in ids) / len(ids) * FRAMES / 1e9
+        # Seconds covered by each representative frame, plus optional extension.
+        weights = (
+            ([3, 5, 5, 2, 2, 3] + ([30, 17, 8, 8, 7] if long else []))
+            if not args.frames
+            else [1] * len(ids)
+        )
+        mean = lambda a: sum(v * k for v, k in zip(a, weights)) / sum(weights)
+        hrs = mean(durations) * FRAMES / 3600
+        gb = mean([frame(i).stat().st_size for i in ids]) * FRAMES / 1e9
         result = f"Estimated full run {hrs:.1f} hours, {gb:.1f} GB for PNGs. Measured frame times in seconds: {durations}"
+        result += f"\n{FRAMES} frames at {mean(durations):.2f}s per frame weighted. Excludes startup and encoding.\n"
+        if args.hourly:
+            result += f"Estimated compute charge at {args.hourly}/h: {args.hourly * hrs:.2f} before storage, setup and taxes.\n"
         (out / "benchmark.txt").write_text(result)
         log(result)
-    if args.mode in ("animatic", "render") and all(valid(frame(i)) for i in shots):
+    if args.mode in ("animatic", "rush", "render") and all(
+        valid(frame(i)) for i in shots
+    ):
         bpy.ops.wm.read_factory_settings(use_empty=True)
         # Reacquire scene and render pointers after clearing heavyweight geometry.
         reset_export()

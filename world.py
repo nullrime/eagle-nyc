@@ -1,11 +1,12 @@
 """Geometry and shading for a Midtown flyover at golden hour."""
 
-import bpy, random, math
-from math import *
+import bpy, random
+from math import ceil, cos, hypot, pi, radians, sin, tau
 import numpy as np
 from mathutils import Vector, Matrix
 from vendor.bl import mesh, obj, material, NT
-from flight import pose, FRAMES, FPS
+from timing import physical
+from flight import pose, FPS, focus, FOOD, ease
 
 rng = random.Random(274)
 U = rng.uniform
@@ -73,6 +74,22 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
                 "Distance": 0.027 if mode != "plume" else 0.00065,
             },
         )
+    if mode == "wet":
+        breakup = noise(0.52, d=5)
+        rough = n.rng(breakup, 0.4, 0.58, 0.085, 0.47)
+        base = n.mix(breakup, (0.007, 0.013, 0.019, 1), (0.083, 0.084, 0.085, 1))
+        normal = n.n(
+            "ShaderNodeBump",
+            {"Height": noise(42, d=3), "Distance": 0.003, "Strength": 0.34},
+        )
+    if mode == "skin":
+        base = n.mix(
+            noise(57), (*(i * 0.81 for i in c), 1), (*(i * 1.14 for i in c), 1)
+        )
+        normal = n.n(
+            "ShaderNodeBump",
+            {"Height": noise(520, d=2), "Strength": 0.25, "Distance": 0.00021},
+        )
     if mode == "river":
         wave = n.n(
             "ShaderNodeVectorMath", {0: vec, 1: (0.49, 1.3, 1)}, operation="MULTIPLY"
@@ -95,12 +112,18 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
         "Emission Color": glow,
         "Emission Strength": emit,
     }
+    if mode == "skin":
+        inputs["Subsurface Weight"] = 0.11
+        inputs["Subsurface Scale"] = 0.006
+    if mode == "wet":
+        inputs["Coat Weight"] = 0.52
+        inputs["Coat Roughness"] = rough
     if normal:
         inputs["Normal"] = normal
     bs = n.n("ShaderNodeBsdfPrincipled", inputs)
     # Aerial perspective without ray marching a city-sized volume.
     dist = n.n("ShaderNodeCameraData").outputs["View Distance"]
-    haze = n.m("SUBTRACT", 1, n.m("EXPONENT", n.m("MULTIPLY", dist, -0.000213)))
+    haze = n.m("SUBTRACT", 1, n.m("EXPONENT", n.m("MULTIPLY", dist, -0.00029)))
     air = n.n("ShaderNodeEmission", {"Color": (0.54, 0.625, 0.74, 1), "Strength": 0.83})
     haze = n.m("MULTIPLY", haze, n.n("ShaderNodeLightPath").outputs["Is Camera Ray"])
     surface = n.n("ShaderNodeMixShader", {0: haze, 1: bs, 2: air})
@@ -255,12 +278,12 @@ def light(sc):
         if choice in types:
             sky.sky_type = choice
             break
-    sky.sun_elevation = radians(18)
+    sky.sun_elevation = radians(13)
     sky.sun_rotation = radians(119)
     sky.sun_disc = False
     sky.dust_density = 1.6
     # Add a visible solar disc to the environment, and illuminate with one finite sun.
-    direction = Vector((0.93, -0.5, 0.346)).normalized()
+    direction = Vector((0.93, -0.5, 0.246)).normalized()
     ray = n.n("ShaderNodeNewGeometry").outputs["Incoming"]
     dot = n.n(
         "ShaderNodeVectorMath", {0: ray, 1: tuple(-direction)}, operation="DOT_PRODUCT"
@@ -270,13 +293,34 @@ def light(sc):
         n.m("MULTIPLY", n.m("POWER", n.m("MAXIMUM", dot, 0), 220), 5),
         n.m("MULTIPLY", n.m("GREATER_THAN", dot, 0.99994), 115),
     )
-    env = n.mix(glow, sky, (1, 0.59, 0.22, 1), "ADD")
+    # Fractal cloud layer projected on a virtual horizontal plane.
+    vertical = n.n("ShaderNodeSeparateXYZ", {0: ray}).outputs["Z"]
+    scale = n.m("DIVIDE", 1, n.m("MAXIMUM", 0.1, n.m("ABSOLUTE", vertical)))
+    uv = n.n("ShaderNodeVectorMath", {0: ray, "Scale": scale}, operation="SCALE")
+    clouds = n.n(
+        "ShaderNodeTexNoise",
+        {
+            "Vector": uv,
+            "Scale": 1.26,
+            "Detail": 7.0,
+            "Roughness": 0.56,
+            "Distortion": 0.36,
+        },
+    ).outputs["Fac"]
+    f = n.m(
+        "MULTIPLY",
+        n.rng(clouds, 0.39, 0.61, 0, 0.92, True),
+        n.rng(n.m("ABSOLUTE", vertical), 0, 0.26, 0, 1),
+    )
+    c = n.mix(n.rng(clouds, 0.36, 0.69), (3.9, 3.8, 3.7, 1), (0.35, 0.52, 0.76, 1))
+    env = n.mix(f, sky, c)
+    env = n.mix(glow, env, (1, 0.59, 0.22, 1), "ADD")
     n.n(
         "ShaderNodeOutputWorld",
-        {"Surface": n.n("ShaderNodeBackground", {"Color": env, "Strength": 0.39})},
+        {"Surface": n.n("ShaderNodeBackground", {"Color": env, "Strength": 0.68})},
     )
     data = bpy.data.lights.new("Raking sun", "SUN")
-    data.energy = 6
+    data.energy = 4.65
     data.angle = 0.029
     data.color = (1, 0.635, 0.37)
     sun = obj(data)
@@ -303,7 +347,6 @@ def eagle(sc):
         for i in range(5)
     ]
     shaft = solid("Rachis", (0.142, 0.085, 0.044))
-    ivory = solid("White coverts", (0.63, 0.585, 0.466), mode="plume")
     bill = solid("Keratin", (0.91, 0.42, 0.029), 0.34)
     # Camera local coordinates: -Z is forward. Each primary has a cambered vane,
     # separate shaft, variable lengths and a fine scalloped trailing edge.
@@ -380,26 +423,56 @@ def eagle(sc):
             )
     o = g.done("Hooked beak")
     o.parent = cam
+    # Check the closest pass against conservative head and torso volumes.
+    wing_points = []
+    for wing, _ in wings:
+        points = np.empty(3 * len(wing.data.vertices), np.float32)
+        wing.data.vertices.foreach_get("co", points)
+        wing_points.append(points.reshape((-1, 3)))
+    gap = 1e3
     prev = None
-    for frame in range(-3, FRAMES + 6, 2):
-        t = (frame - 1) / FPS
+    for frame in range(-3, sc.frame_end + 6, 2):
+        t = float(physical((frame - 1) / FPS))
         p, R, bank, h = pose(t)
         q = Matrix(R.tolist()).to_quaternion()
         if prev is not None and q.dot(prev) < 0:
             q.negate()
         prev = q.copy()
+        # Rack focus from the avenue to the bun and back.
+        dist = max(0.48, float(np.linalg.norm(p - FOOD)))
+        f = focus(t)
+        cam.data.dof.focus_distance = 1 / ((1 - f) / 54 + f / min(1.7, dist))
+        cam.data.dof.keyframe_insert("focus_distance", frame=frame)
+        cam.data.dof.aperture_fstop = 8 - 3.8 * f
+        cam.data.dof.keyframe_insert("aperture_fstop", frame=frame)
         cam.location = p
         cam.rotation_quaternion = q
         cam.keyframe_insert("location", frame=frame)
         cam.keyframe_insert("rotation_quaternion", frame=frame)
-        for o, sign in wings:
+        for (o, sign), points in zip(wings, wing_points):
             o.location = (sign * 0.115, -0.276, 0.091)
+            # Sweep the wings up and aft beside the customer.
+            tuck = ease(t, 14.4, 15.04) * (1 - ease(t, 15.36, 15.87))
             o.rotation_euler = (
                 0,
-                sign * (0.19 + 0.18 * h),
-                sign * (0.009 + 0.31 * h) - radians(0.46 * bank),
+                sign * (0.228 + 0.265 * h - 0.72 * tuck),
+                sign * (0.009 + 0.31 * h + 0.85 * tuck) - radians(0.46 * bank),
             )
             o.keyframe_insert("rotation_euler", frame=frame)
+            if 15.06 <= t <= 15.36:
+                transform = R @ np.asarray(o.rotation_euler.to_matrix())
+                verts = points @ transform.T + p + R @ np.asarray(o.location)
+                for center, rad in [
+                    ([262.68, 237.805, 16.56], 0.19),
+                    ([262.68, 237.805, 16.17], 0.34),
+                ]:
+                    gap = min(gap, np.linalg.norm(verts - center, axis=1).min() - rad)
+    print(
+        f"EAGLE | Sampled feather clearance to customer head/torso proxies {gap:.3f} m",
+        flush=True,
+    )
+    if gap <= 0:
+        raise ValueError("Wing intersects customer proxy")
 
 
 def polygon(g, m, rings, z):
@@ -437,6 +510,8 @@ def skyline():
                 "1090184": builds[1],
                 "1088817": parkgrid,
             }[bid]
+        if bid == "1023449":
+            mat = builds[5]
         for j, r in enumerate(rings):
             if len(r) < 3:
                 continue
@@ -475,6 +550,37 @@ def skyline():
         polygon(g, roof, rings, top)
         if base > 30:
             polygon(g, steel, rings, base)
+        if base <= 0 and top > 34 and len(rings[0]) >= 4:
+            X, Y = zip(*rings[0])
+            cx = sum(X) / len(X)
+            cy = sum(Y) / len(Y)
+            if (
+                -550 < cx < 780
+                and -300 < cy < 1540
+                and all(
+                    blocks.inside((cx + dx, cy + dy), rings[0])
+                    for dx in [-4, 0, 4]
+                    for dy in [-4, 0, 4]
+                )
+                and not special
+            ):
+                g.box(concrete, cx, cy, top + 1.6, 7.89, 6.1, 3.2)
+                for off in [-2, 2]:
+                    g.box(steel, cx + off, cy, top + 3.46, 2.1, 4.2, 0.53)
+                    for k in [-1, 1]:
+                        g.rod(
+                            black,
+                            (cx + off, cy + k, top + 3.6),
+                            (cx + off, cy + k, top + 3.8),
+                            0.75,
+                            10,
+                            0.68,
+                        )
+                if int(bid) % 6 == 0:
+                    g.rod(wood, (cx, cy, top + 3.4), (cx, cy, top + 9), 2.3, 18)
+                    g.rod(
+                        steel, (cx, cy, top + 9), (cx, cy, top + 10.3), 2.55, 18, 0.02
+                    )
         if bid == "1088817" and top > 400:
             X, Y = zip(*rings[0])
             x = (max(X) + min(X)) / 2
@@ -503,7 +609,7 @@ def skyline():
                             0.63,
                             7.5,
                         )
-    g.done("Billionaires Row")
+    g.done("West 57th Street")
 
 
 def landscape():
@@ -527,7 +633,7 @@ def landscape():
         polygon(g, grass if kind == "lawn" else gravel, [r], 14.79)
         excluded.append(r)
     roads = defaultdict(list)
-    for kind, r in layer("osm-roads"):
+    for kind, r in layer("osm-roads") + layer("osm-south"):
         width = {
             "primary": 20,
             "secondary": 15,
@@ -543,6 +649,8 @@ def landscape():
         }.get(kind, 2)
         for (x, y), (u, v) in zip(r, r[1:]):
             if min(y, v) > 1800 or max(y, v) < -1500:
+                continue
+            if 190 < x < 361 and 36 < y < 1450:
                 continue
             d = hypot(x - u, y - v)
             if d < 0.01:
@@ -625,7 +733,7 @@ def landscape():
     locs = []
     scales = []
     for x, y, dbh in layer("trees"):
-        if abs(x) < 1250 and abs(y) < 1350:
+        if abs(x) < 1250 and abs(y) < 1350 and not (250 < x < 294 and y > 24):
             locs.append((x, y, 14.75))
             scales.append(min(1.35, max(0.42, dbh * 0.039)))
     # The municipal inventory is sparse in the park. Keep inferred vegetation separate.
@@ -665,3 +773,6 @@ def build(sc):
     skyline()
     landscape()
     eagle(sc)
+    from street import stage
+
+    stage(sc)

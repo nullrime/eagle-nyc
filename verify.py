@@ -2,11 +2,47 @@
 
 import numpy as np
 from blocks import load, LANDMARKS, inside
-from flight import FRAMES, FPS, pose
+from flight import FRAMES, FPS, pose, DURATION, GRAB, FOOD
+from timing import schedule, physical, PICKUP
+from flight import dynamics
+
+
+def timing():
+    for duration in (20, DURATION):
+        times = schedule(duration)
+        assert len(times) == duration * FPS + 1
+        assert times[0] == 0 and times[-1] == physical(duration)
+        assert np.all(np.diff(times) > 0) and np.diff(times).max() <= 1 / FPS + 1e-10
+        grab_index = round(PICKUP * FPS)
+        assert abs(times[grab_index] - GRAB) < 1e-8
+        xyz = np.stack([pose(t)[0] for t in times])
+        length = np.linalg.norm(np.diff(xyz, axis=0), axis=1).sum()
+        assert abs(length - (321 if duration == 20 else 1319)) < 1
+        assert 266 < xyz[np.argmin(abs(xyz[:, 1] - 211)), 0] < 280
+        assert xyz[0, 1] < 0 and xyz[-1, 1] > (270 if duration == 20 else 1250)
+        eye, rotation, *_ = pose(GRAB)
+        target = rotation.T @ (FOOD - eye)
+        assert -0.62 < target[2] < -0.47 and max(abs(target[:2])) < 0.06
+        print(
+            f"{duration}s, {len(times) - 1} frames, {length:.1f} m, pickup at frame {grab_index + 1}"
+        )
 
 
 def check():
-    poses = [pose(i / (2 * FPS)) for i in range(-1, FRAMES * 2 + 1)]
+    timing()
+    samples = [dynamics(t) for t in np.arange(0, physical(DURATION), 0.01)]
+    velocities = np.stack([v for _, v, a in samples])
+    speeds = np.linalg.norm(velocities, axis=1)
+    accelerations = np.stack([a for _, v, a in samples])
+    load_factor = np.linalg.norm(accelerations + [0, 0, 9.81], axis=1) / 9.81
+    grip_speed = np.linalg.norm(dynamics(GRAB)[1])
+    assert 8.94 <= grip_speed <= 13.42
+    assert 9 < speeds.min() and speeds.max() < 22
+    assert load_factor.max() < 1.5
+    print(
+        f"Physical speed {speeds.min() * 3.6:.1f}–{speeds.max() * 3.6:.1f} km/h, grip {grip_speed * 3.6:.1f} km/h, peak required support {load_factor.max():.2f} g"
+    )
+    poses = [pose(float(physical(i / (2 * FPS)))) for i in range(-1, FRAMES * 2 + 1)]
     eye = np.array([p[0] for p in poses])
     x, y, z = eye.T
     mats = np.array([p[1] for p in poses])

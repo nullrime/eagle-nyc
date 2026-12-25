@@ -4,41 +4,95 @@ import math
 import numpy as np
 from math import sin, cos, pi, radians
 
-FPS = 30
-FRAMES = 900
-# time, right, forward, altitude, look azimuth, pitch, body bank
+from timing import FPS, DURATION, PICKUP, physical
+
+FRAMES = FPS * DURATION
+GRAB = float(physical(PICKUP))
+FOOD = np.array([263.26, 237.5, 16.245])
+# Physical second, right, forward, altitude (metres). Continue down Seventh
+# only for the extended cut. Both cuts have the same approach and escape.
 KEYS = np.array(
     [
-        [0, -178, -522, 258, 16, -6, 2],
-        [3, -161, -449, 234, 12, -12, -9],
-        [6, -145, -369, 190, 8, -19, 5],
-        [9, -118, -281, 149, 18, -6, 19],
-        [12, -66, -196, 126, 31, 9, 16],
-        [15, -5, -120, 132, 34, 14, 2],
-        [18, 55, -42, 154, 25, 11, -13],
-        [21, 95, 41, 173, 5, 4, -21],
-        [23.5, 106, 116, 182, -8, 14, 7],
-        [25, 118, 161, 182, 32, 5, 38],
-        [26.5, 152, 196, 177, 73, -9, 30],
-        [28, 199, 211, 167, 94, -6, 11],
-        [30, 264, 211, 157, 110, 2, -13],
+        [0, 256, -33, 81],
+        [2, 265, 4, 70],
+        [4, 271.5, 42, 59.5],
+        [6, 274, 81.5, 48.4],
+        [8, 274.7, 121.5, 38.35],
+        [10, 273.7, 160.4, 29.3],
+        [12, 270.8, 194.65, 22.69],
+        [13, 267.95, 210, 20],
+        [14, 265.11, 223.4, 17.98],
+        [14.65, 263.90, 231.13, 16.98],
+        [15.2, 263.50, 237.13, 16.65],
+        [15.75, 263.93, 242.99, 17.05],
+        [16.5, 265.72, 251.62, 18.42],
+        [17.5, 269.09, 263.96, 21.21],
+        [18.4, 271.41, 275.65, 23.9],
+        [21, 274.5, 310, 30.2],
+        [25, 274, 368, 34],
+        [32, 271.5, 469, 38],
+        [40, 273, 585, 39],
+        [49, 277, 715, 29],
+        [57, 271, 833, 24],
+        [64.5, 275, 941, 31],
+        [69.5, 283, 1008, 34],
+        [72.4, 293, 1046, 30],
+        [75, 292, 1081, 26],
+        [79, 279, 1137, 23],
+        [83.4, 267, 1199, 31],
+        [88.4, 264, 1264, 46],
     ],
     float,
 )
 T = KEYS[:, 0]
-VEL = np.gradient(KEYS[:, 1:], T, axis=0)
+X = KEYS[:, 1:]
+# Natural cubic spline, continuous position, velocity and acceleration.
+H = np.diff(T)
+slope = np.diff(X, axis=0) / H[:, None]
+A = np.diag(2 * (H[1:] + H[:-1])) + np.diag(H[1:-1], 1) + np.diag(H[1:-1], -1)
+ACC = np.vstack(
+    [np.zeros(3), np.linalg.solve(A, 6 * np.diff(slope, axis=0)), np.zeros(3)]
+)
+
+
+def dynamics(t):
+    i = int(np.clip(np.searchsorted(T, t) - 1, 0, len(T) - 2))
+    h = H[i]
+    u = (t - T[i]) / h
+    v = 1 - u
+    a, b = ACC[i : i + 2]
+    p = v * X[i] + u * X[i + 1] + h * h * ((v**3 - v) * a + (u**3 - u) * b) / 6
+    speed = slope[i] + h * ((1 - 3 * v * v) * a + (3 * u * u - 1) * b) / 6
+    return p, speed, v * a + u * b
+
+
+def ease(t, a, b):
+    v = max(0, min(1, (t - a) / (b - a)))
+    return v * v * (3 - 2 * v)
+
+
+def focus(t):
+    return ease(t, 14.45, 15.1) * (1 - ease(t, 15.36, 15.93))
 
 
 def path(t):
-    i = max(0, min(len(T) - 2, int(np.searchsorted(T, t) - 1)))
-    dt = T[i + 1] - T[i]
-    u = (t - T[i]) / dt
-    a, b = KEYS[i : i + 2, 1:]
-    return (
-        a
-        + (b - a) * u * u * (3 - 2 * u)
-        + dt * u * (1 - u) * ((1 - u) * VEL[i] - u * VEL[i + 1])
+    p, v, a = dynamics(t)
+    speed = math.hypot(*v[:2])
+    yaw = math.degrees(math.atan2(v[0], v[1]))
+    pitch = math.degrees(math.atan2(v[2], speed))
+    # Coordinated roll against the lateral component of acceleration.
+    lateral = (a[0] * v[1] - a[1] * v[0]) / speed
+    bank = math.degrees(math.atan2(lateral, 9.81 + a[2]))
+    # Stabilised head looks ahead in the dive, tracks the food, then lifts.
+    pitch += (
+        -25 * (1 - ease(t, 0, 1.52))
+        + 6 * (1 - ease(t, 1.75, 4.1))
+        + 6 * ease(t, 11, 13) * (1 - ease(t, 14, 15))
     )
+    lock = ease(t, 14.55, 15.21) * (1 - ease(t, 15.25, 15.85))
+    yaw = yaw * (1 - lock) - 32.95 * lock
+    pitch = pitch * (1 - lock) - 42.65 * lock
+    return np.array([*p, yaw, pitch, bank])
 
 
 def unit(a):
@@ -55,20 +109,70 @@ def rotq(fwd, up, roll):  # camera matrix columns: right, up, -forward
 
 
 BEATS = [
-    0.46,
-    1.08,
-    6.53,
-    7.19,
-    7.87,
-    19.37,
-    20.06,
-    20.71,
-    21.38,
-    24,
-    24.69,
-    25.39,
-    28,
-    28.68,
+    0.34,
+    0.87,
+    3.55,
+    4.1,
+    8.12,
+    8.61,
+    12.76,
+    13.29,
+    15.75,
+    16.21,
+    16.69,
+    17.18,
+    17.69,
+    18.17,
+    18.67,
+    19.18,
+    19.71,
+    20.23,
+    23.15,
+    23.66,
+    24.21,
+    28.76,
+    29.24,
+    29.8,
+    34.41,
+    34.95,
+    41.72,
+    42.23,
+    45.72,
+    46.24,
+    47.02,
+    52.46,
+    53.01,
+    57.08,
+    57.61,
+    60.89,
+    61.42,
+    61.99,
+    63.02,
+    65,
+    65.53,
+    70,
+    70.54,
+    71.06,
+    78.1,
+    78.62,
+    79.18,
+    80.03,
+    80.55,
+    81.02,
+    81.54,
+    82.04,
+    82.53,
+    83.06,
+    83.59,
+    84.13,
+    84.65,
+    85.18,
+    85.69,
+    86.18,
+    86.7,
+    87.23,
+    87.74,
+    88.26,
 ]
 
 
@@ -79,7 +183,14 @@ def beat(t):
 def pose(t):
     x, y, z, yaw, pitch, bank = path(t)
     h = beat(t)
-    p = np.array([x + 0.065 * sin(3 * t), y, z + 0.13 * h + 0.075 * cos(3.2 * t)])
+    frozen = 1 - focus(t)
+    p = np.array(
+        [
+            x + frozen * 0.025 * sin(3 * t),
+            y,
+            z + frozen * (0.021 * h + 0.032 * cos(3.2 * t)),
+        ]
+    )
     a = radians(yaw + 0.56 * sin(t * 3.1) + 0.14 * sin(7 * t))
     e = radians(pitch + 0.24 * h + 0.28 * sin(2.4 * t))
     f = np.array([sin(a) * cos(e), cos(a) * cos(e), sin(e)])
@@ -88,36 +199,43 @@ def pose(t):
         rotq(
             f,
             np.array([0.0, 0.0, 1.0]),
-            np.array(radians(-0.53 * bank + 1.04 * sin(2 * t))),
+            np.array(radians(-0.36 * bank + 1.04 * sin(2 * t))),
         ),
         bank,
         h,
     )
 
 
-def mixdown(file):
+def mixdown(file, seconds=DURATION):
+    from timing import schedule
+
+    src = schedule(seconds)
+
+    def cue(b):
+        return np.interp(b, src, np.arange(len(src)) / FPS, right=seconds + 100)
+
     import wave
 
     rng = np.random.default_rng(59)
     rate = 48000
-    n = rate * 30
+    n = rate * seconds
     t = np.arange(n) / rate
 
     def env(c, w):
-        return np.exp(-(((t - c) / w) ** 2))
+        return np.exp(-(((t - cue(c)) / w) ** 2))
 
     def hiss(freq):
         # Linear interpolation of a random pressure signal, with DC removed.
-        k = int(freq * 30)
+        k = int(freq * seconds)
         vals = rng.standard_normal(k + 1)
         vals[1:] -= vals[:-1].copy()
-        return np.interp(t, np.linspace(0, 30, k + 1), vals)
+        return np.interp(t, np.linspace(0, seconds, k + 1), vals)
 
-    s = np.linspace(0, 30, 901)
+    s = src
     speed = np.linalg.norm(
         np.gradient(np.stack([path(i)[:3] for i in s]), s, axis=0), axis=1
     )
-    wind = np.interp(t, s, (speed / 40) ** 2)
+    wind = np.interp(t, cue(s), (speed / 23) ** 2)
     m = np.zeros((n, 2))
 
     def add(a, pan=0):
@@ -131,29 +249,53 @@ def mixdown(file):
             * (0.4 + wind + 0.13 * np.sin(3 * t + j)),
             j,
         )
-    for b in BEATS:
+    for b in cue(BEATS):
+        if b > seconds:
+            continue
         idx = slice(max(0, int((b - 0.43) * rate)), min(n, int((b + 0.4) * rate)))
         q = t[idx] - b
         for c in range(2):
             breath = np.interp(q, np.linspace(-0.43, 0.4, 340), rng.normal(size=340))
             m[idx, c] += 0.069 * breath * np.exp(-(((q - 0.07) / 0.122) ** 2))
-    for b in (22.8, 25.9, 27.29):
+    for b in (5.15, 13.27, 16.73, 38.76, 49.78, 56.9):
         add(
             (0.11 * hiss(174) + 0.035 * hiss(1260)) * env(b, 0.12),
-            np.tanh((t - b) * 10),
+            np.tanh((t - cue(b)) * 10),
         )
-    add((0.04 * hiss(97) + 0.008 * hiss(800)) * env(22.8, 3.8), -0.4)
+    add((0.04 * hiss(97) + 0.008 * hiss(800)) * env(14.5, 2.8), -0.4)
     add((0.018 * hiss(2500) + 0.039 * hiss(420)) * env(10.9, 2.42), 0.63)
     # A distant two-harmonic traffic horn.
-    phase = 2 * pi * (362 * t - 2.9 * np.log(np.cosh(1.7 * (t - 27.9))))
+    phase = 2 * pi * (362 * t - 2.9 * np.log(np.cosh(1.7 * (t - cue(11.9)))))
     add(
         (np.sin(phase) + 0.39 * np.sin(2 * phase) + 0.27 * np.sin(3 * phase))
         * 0.048
-        * env(27.4, 0.15),
+        * env(11.4, 0.15),
         0.6,
     )
-    add((0.047 * hiss(116) + 0.013 * hiss(1450)) * env(28, 3), -0.55)
-    m *= np.clip(np.minimum(t * 4, (30 - t) * 2), 0, 1)[:, None]
+    add((0.047 * hiss(116) + 0.013 * hiss(1450)) * env(14, 3), -0.55)
+    # Four-blade flyby, stereo Doppler and rotor wash over the park.
+    phase = 2 * pi * (21 * t - 1.6 * np.log(np.cosh(1.5 * (t - cue(1.05)))))
+    add(
+        env(1.05, 1.28)
+        * (
+            0.035 * np.sin(phase * 3)
+            + 0.037 * np.sin(phase * 5)
+            + 0.07 * hiss(270) * (0.58 + 0.42 * np.cos(phase)) ** 4
+        ),
+        np.tanh((t - cue(1.05)) * 0.86),
+    )
+    add(
+        0.047 * hiss(4600) * env(GRAB + 0.014, 0.14)
+        + 0.08 * hiss(1170) * env(GRAB + 0.052, 0.08),
+        -0.2,
+    )
+    for b in (14.3, 17.2, 24.3, 33, 38.2, 46.8, 54, 59.7):
+        add(
+            (0.022 * hiss(980) + 0.013 * hiss(3300) + 0.03 * hiss(128)) * env(b, 0.57),
+            np.tanh((cue(b) - t) * 2),
+        )
+    add((0.018 * hiss(780) + 0.025 * hiss(189)) * env(56, 9))
+    m *= np.clip(np.minimum(t * 4, (seconds - t) * 2), 0, 1)[:, None]
     with wave.open(str(file), "wb") as w:
         w.setparams((2, 2, rate, 0, "NONE", "NONE"))
         w.writeframes((np.tanh(m * 2) * 28000).astype("<i2").tobytes())
