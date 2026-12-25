@@ -244,6 +244,7 @@ def main():
                 "world.py",
                 "street.py",
                 "action.py",
+                "customer.py",
                 "timing.py",
                 "extras.py",
                 "flight.py",
@@ -277,9 +278,26 @@ def main():
     extra = [1141, 1961, 2171, 2381, 2696] if long else []
     ids = args.frames or {
         "animatic": shots,
-        "check": [1, 26, 118, 298, 392, 426, 448, 469, 478, 481, 486, 499, 538, 600]
+        "check": [
+            1,
+            26,
+            118,
+            298,
+            392,
+            426,
+            448,
+            461,
+            469,
+            478,
+            481,
+            486,
+            499,
+            538,
+            600,
+        ]
         + extra,
-        "preview": [1, 26, 141, 336, 392, 438, 463, 477, 481, 490, 540, 600] + extra,
+        "preview": [1, 26, 141, 336, 392, 438, 453, 463, 477, 481, 490, 540, 600]
+        + extra,
         "bench": [26, 156, 334, 432, 481, 556] + extra,
     }.get(args.mode, range(args.start, args.end + 1))
     if args.mode == "bench":
@@ -298,6 +316,9 @@ def main():
         if shutil.disk_usage(out).free < 1024**3:
             raise RuntimeError("Less than 1 GiB free. Free space and resume.")
         sc.frame_set(i)
+        if preset == "animatic":
+            sc.cycles.samples = 12 if 436 <= i <= 496 else samples
+            sc.cycles.adaptive_min_samples = sc.cycles.samples
         tmp = path.with_suffix(".partial.png")
         r.filepath = str(tmp)
         start = time.monotonic()

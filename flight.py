@@ -89,7 +89,12 @@ def path(t):
         + 6 * (1 - ease(t, 1.75, 4.1))
         + 6 * ease(t, 11, 13) * (1 - ease(t, 14, 15))
     )
-    lock = ease(t, 14.55, 15.21) * (1 - ease(t, 15.25, 15.85))
+    # Follow the man's glance first. The last part of the look goes
+    # to the tray once the bird has come within a couple of metres.
+    glance = ease(t, 14.22, 15.01) * (1 - ease(t, 15.08, 15.2))
+    yaw += glance * (-16.5 - yaw)
+    pitch += glance * (-5.5 - pitch)
+    lock = ease(t, 15.005, 15.2) * (1 - ease(t, 15.25, 15.85))
     yaw = yaw * (1 - lock) - 32.95 * lock
     pitch = pitch * (1 - lock) - 42.65 * lock
     return np.array([*p, yaw, pitch, bank])
