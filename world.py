@@ -273,6 +273,23 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
             "ShaderNodeBump",
             {"Height": cloth, "Distance": 0.0008, "Strength": 0.38},
         )
+    if name == "Terra cotta":
+        # Fine sandstone/terracotta masonry grit + vertical rain-wash streaks & sill crevice darkening.
+        rain = noise(1.0, n.scl(vec, (2.2, 2.2, 0.32)), d=5)
+        grain = noise(135, d=3)
+        course_z = n.m("FRACT", n.m("DIVIDE", n.n("ShaderNodeSeparateXYZ", {0: vec}).outputs[2], 0.42))
+        sill_grime = n.rng(course_z, 0.76, 1.0, 0.0, 0.42, True)
+        wash = n.m("MAXIMUM", n.rng(rain, 0.24, 0.62, 0.48, 0.0, True), sill_grime)
+        stone_col = n.mix(
+            noise(2.4, d=4), (*(i * 0.54 for i in c), 1), (*(i * 1.18 for i in c), 1)
+        )
+        inputs["Base Color"] = n.hsv(stone_col, v=n.rng(wash, 0.0, 0.65, 1.06, 0.52, True))
+        inputs["Roughness"] = n.rng(wash, 0.0, 0.65, 0.84, 0.46, True)
+        m_h = n.m("MULTIPLY_ADD", grain, 0.45, n.m("MULTIPLY", noise(18, d=4), 0.55))
+        normal = n.n(
+            "ShaderNodeBump",
+            {"Height": m_h, "Distance": 0.011, "Strength": 0.68},
+        )
     if name in ("Aged bronze", "Dark patina"):
         patina = noise(14, d=4)
         inputs["Roughness"] = n.rng(patina, 0.20, 0.80, rough * 0.75, min(0.85, rough * 1.45), True)
