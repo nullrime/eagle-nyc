@@ -33,52 +33,55 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
         ).outputs["Fac"]
 
     if mode == "facade":
-        # Continuous metre-space cells with distinct ground-floor retail storefronts
-        # (z < 4.9 m), recessed upper-floor windows, per-pane glass waviness,
-        # weathered spandrels/masonry, and ceiling-weighted multi-temp interiors.
-        h = U(3.2, 4.1)
-        w = U(1.65, 2.7)
+        # Normal-aligned architectural window bays: deep dark Fresnel glass,
+        # real floor spandrels, multi-pane mullions, and subtle suite-grouped
+        # daytime office interiors (no isolated checkerboard emission squares).
+        h = U(3.35, 3.95)
+        w = U(1.55, 2.35)
         if name == "432 Park • grid":
             h = w = 4.72
         xyz = n.n("ShaderNodeSeparateXYZ", {0: vec}).outputs
-        u_wall = n.m("ADD", xyz[0], xyz[1])
+        nrm = n.n(
+            "ShaderNodeSeparateXYZ",
+            {0: n.n("ShaderNodeNewGeometry").outputs["Normal"]},
+        ).outputs
+        # Pick the horizontal wall axis perpendicular to the face normal so
+        # windows never stretch diagonally across angled or curved facades.
+        use_y = n.m("GREATER_THAN", n.m("ABSOLUTE", nrm[0]), n.m("ABSOLUTE", nrm[1]))
+        u_wall = n.m("MULTIPLY_ADD", use_y, n.m("SUBTRACT", xyz[1], xyz[0]), xyz[0])
         a = n.m("FRACT", n.m("DIVIDE", u_wall, w))
         z = n.m("FRACT", n.m("DIVIDE", xyz[2], h))
-        vert = n.m(
-            "LESS_THAN",
-            n.m(
-                "ABSOLUTE",
-                n.n(
-                    "ShaderNodeSeparateXYZ",
-                    {0: n.n("ShaderNodeNewGeometry").outputs["Normal"]},
-                ).outputs[2],
-            ),
-            0.5,
-        )
-        is_ground = n.m("MULTIPLY", vert, n.m("LESS_THAN", xyz[2], 4.9))
-        is_upper = n.m("MULTIPLY", vert, n.m("GREATER_THAN", xyz[2], 4.9))
+        vert = n.m("LESS_THAN", n.m("ABSOLUTE", nrm[2]), 0.5)
+        is_ground = n.m("MULTIPLY", vert, n.m("LESS_THAN", xyz[2], 4.8))
+        is_upper = n.m("MULTIPLY", vert, n.m("GREATER_THAN", xyz[2], 4.8))
 
-        # Upper-floor window bays + mullions
+        # Architectural window opening with real structural piers & floor spandrels
+        half_w = U(0.30, 0.39)
+        half_h = U(0.24, 0.32)
         up_mask = n.m(
             "MULTIPLY",
             is_upper,
             n.m(
                 "MULTIPLY",
-                n.m("LESS_THAN", n.m("ABSOLUTE", n.m("SUBTRACT", a, 0.5)), U(0.32, 0.465)),
-                n.m("LESS_THAN", n.m("ABSOLUTE", n.m("SUBTRACT", z, 0.51)), U(0.28, 0.435)),
+                n.m("LESS_THAN", n.m("ABSOLUTE", n.m("SUBTRACT", a, 0.5)), half_w),
+                n.m("LESS_THAN", n.m("ABSOLUTE", n.m("SUBTRACT", z, 0.55)), half_h),
             ),
         )
         col = n.m("FLOOR", n.m("DIVIDE", u_wall, w))
         row = n.m("FLOOR", n.m("DIVIDE", xyz[2], h))
-        cell = n.n("ShaderNodeCombineXYZ", {0: col, 1: row, 2: h})
-        val = n.n("ShaderNodeTexWhiteNoise", {"Vector": cell}).outputs["Value"]
-        val2 = n.n(
+        # Per-bay noise for blinds, plus 4-bay suite noise so office lights
+        # span realistic multi-window suites rather than isolated single cells.
+        bay_cell = n.n("ShaderNodeCombineXYZ", {0: col, 1: row, 2: h})
+        bay_val = n.n("ShaderNodeTexWhiteNoise", {"Vector": bay_cell}).outputs["Value"]
+        suite_col = n.m("FLOOR", n.m("DIVIDE", col, 4.0))
+        suite_cell = n.n("ShaderNodeCombineXYZ", {0: suite_col, 1: row, 2: w})
+        suite_val = n.n("ShaderNodeTexWhiteNoise", {"Vector": suite_cell}).outputs["Value"]
+        suite_val2 = n.n(
             "ShaderNodeTexWhiteNoise",
-            {"Vector": n.n("ShaderNodeCombineXYZ", {0: col, 1: row, 2: w})},
+            {"Vector": n.n("ShaderNodeCombineXYZ", {0: suite_col, 1: row, 2: h})},
         ).outputs["Value"]
 
-        # Ground-floor NYC retail storefront bays (3.8 m rhythm, 0.55–4.35 m glass,
-        # transom at 3.35 m, granite piers/kickplate, dark sign frieze 4.35–4.90 m).
+        # Ground-floor NYC retail storefront bays (3.8 m rhythm, granite base & transom)
         sf_a = n.m("FRACT", n.m("DIVIDE", u_wall, 3.8))
         sf_col = n.m("FLOOR", n.m("DIVIDE", u_wall, 3.8))
         sf_val = n.n(
@@ -89,7 +92,7 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
         sf_glass_z = n.m(
             "MULTIPLY",
             n.m("GREATER_THAN", xyz[2], 0.55),
-            n.m("LESS_THAN", xyz[2], 4.32),
+            n.m("LESS_THAN", xyz[2], 4.25),
         )
         sf_mask = n.m("MULTIPLY", is_ground, n.m("MULTIPLY", sf_glass_x, sf_glass_z))
         sf_transom = n.m(
@@ -97,8 +100,8 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
             sf_mask,
             n.m(
                 "MAXIMUM",
-                n.m("LESS_THAN", n.m("ABSOLUTE", n.m("SUBTRACT", xyz[2], 3.35)), 0.045),
-                n.m("LESS_THAN", n.m("ABSOLUTE", n.m("SUBTRACT", sf_a, 0.5)), 0.015),
+                n.m("LESS_THAN", n.m("ABSOLUTE", n.m("SUBTRACT", xyz[2], 3.30)), 0.045),
+                n.m("LESS_THAN", n.m("ABSOLUTE", n.m("SUBTRACT", sf_a, 0.5)), 0.016),
             ),
         )
         sf_frieze = n.m(
@@ -106,90 +109,95 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
             is_ground,
             n.m(
                 "MULTIPLY",
-                n.m("GREATER_THAN", xyz[2], 4.32),
-                n.m("LESS_THAN", xyz[2], 4.88),
+                n.m("GREATER_THAN", xyz[2], 4.25),
+                n.m("LESS_THAN", xyz[2], 4.80),
             ),
         )
 
+        # Crisp multi-pane mullions: center vertical mullion, outer frame lip, upper transom
         mask = n.m("MAXIMUM", up_mask, sf_mask)
-        bar = n.m("LESS_THAN", n.m("ABSOLUTE", n.m("SUBTRACT", a, 0.5)), 0.018)
-        rail = n.m("LESS_THAN", n.m("ABSOLUTE", n.m("SUBTRACT", z, 0.635)), 0.010)
-        up_frame = n.m("MULTIPLY", up_mask, n.m("MAXIMUM", bar, rail))
+        bar = n.m("LESS_THAN", n.m("ABSOLUTE", n.m("SUBTRACT", a, 0.5)), 0.020)
+        rail = n.m("LESS_THAN", n.m("ABSOLUTE", n.m("SUBTRACT", z, 0.68)), 0.014)
+        outer_x = n.m("GREATER_THAN", n.m("ABSOLUTE", n.m("SUBTRACT", a, 0.5)), half_w - 0.028)
+        outer_z = n.m("GREATER_THAN", n.m("ABSOLUTE", n.m("SUBTRACT", z, 0.55)), half_h - 0.026)
+        up_frame = n.m(
+            "MULTIPLY",
+            up_mask,
+            n.m("MAXIMUM", n.m("MAXIMUM", bar, rail), n.m("MAXIMUM", outer_x, outer_z)),
+        )
         frame = n.m("MAXIMUM", up_frame, sf_transom)
         glass_mask = n.m("SUBTRACT", mask, frame)
 
-        # Interior tints & blinds for upper offices vs darker retail display glass
-        tint = n.mix(val, (0.009, 0.018, 0.026, 1), (0.068, 0.112, 0.145, 1))
-        shade = n.m("GREATER_THAN", z, n.m("MULTIPLY_ADD", val, 1.45, 0.34))
-        tint = n.mix(n.m("MULTIPLY", shade, 0.52), tint, (0.175, 0.172, 0.152, 1))
-        sf_tint = n.mix(sf_val, (0.018, 0.016, 0.014, 1), (0.055, 0.048, 0.040, 1))
+        # Deep, dark architectural glazing (sky/street reflections dominate in daylight)
+        # with subtle dark-slate interior roller blinds behind the glass.
+        tint = n.mix(bay_val, (0.004, 0.008, 0.013, 1), (0.012, 0.020, 0.027, 1))
+        blind_h = n.m("MULTIPLY_ADD", bay_val, 0.55, 0.35)
+        shade = n.m("GREATER_THAN", z, blind_h)
+        tint = n.mix(n.m("MULTIPLY", shade, 0.45), tint, (0.032, 0.034, 0.036, 1))
+        sf_tint = n.mix(sf_val, (0.008, 0.009, 0.010, 1), (0.024, 0.022, 0.019, 1))
         win_tint = n.mix(is_ground, tint, sf_tint)
 
         # Weathered masonry / spandrel / dark ground-floor granite base
         stain = n.noise(n.scl(vec, (1.0, 1.0, 0.11)), 0.85, 4)
-        sill_grime = n.rng(z, 0.78, 1.0, 0.0, 0.32, True)
+        sill_grime = n.rng(z, 0.78, 1.0, 0.0, 0.28, True)
         base = n.hsv(
             base,
             v=n.m(
                 "MULTIPLY",
-                n.rng(stain, 0.22, 0.72, 0.48, 1.08, True),
+                n.rng(stain, 0.22, 0.72, 0.50, 1.06, True),
                 n.m("SUBTRACT", 1.0, sill_grime),
             ),
         )
-        # Ground-floor dark polished granite piers & sign frieze
         ground_stone = n.hsv(base, v=0.34)
         base = n.mix(is_ground, base, ground_stone)
-        base = n.mix(sf_frieze, base, (0.026, 0.028, 0.032, 1))
+        base = n.mix(sf_frieze, base, (0.024, 0.026, 0.030, 1))
         base = n.mix(mask, base, win_tint)
-        base = n.mix(frame, base, (0.052, 0.050, 0.048, 1))
+        base = n.mix(frame, base, (0.034, 0.035, 0.038, 1))
 
-        # Roughness: weathered masonry (0.58–0.84), polished ground granite (0.34), crisp glass (0.045)
-        up_rough = n.rng(stain, 0.25, 0.75, 0.58, 0.84, True)
+        # Roughness: weathered masonry (0.60–0.85), polished ground granite (0.34), crisp glass (0.03)
+        up_rough = n.rng(stain, 0.25, 0.75, 0.60, 0.85, True)
         wall_rough = n.m("MULTIPLY_ADD", is_ground, n.m("SUBTRACT", 0.34, up_rough), up_rough)
-        rough = n.m("MULTIPLY_ADD", glass_mask, n.m("SUBTRACT", 0.045, wall_rough), wall_rough)
-        metal = n.rng(frame, 0, 1, 0.02, 0.42)
+        rough = n.m("MULTIPLY_ADD", glass_mask, n.m("SUBTRACT", 0.030, wall_rough), wall_rough)
+        metal = n.rng(frame, 0, 1, 0.02, 0.45)
 
-        # Multi-temperature, ceiling-weighted upper office lights (~20% lit) + warm NYC storefronts (~65% lit)
-        ceil_grad = n.rng(z, 0.18, 0.86, 0.32, 1.25, True)
+        # Subtle daytime suite-grouped interior glow (0.06–0.22) so reflections read
+        # cleanly over recessed interior warmth instead of bright glowing boxes.
+        ceil_grad = n.rng(z, 0.28, 0.84, 0.25, 1.15, True)
         up_lit = n.m(
             "MULTIPLY",
-            n.m("MULTIPLY", n.m("SUBTRACT", up_mask, up_frame), n.m("GREATER_THAN", val, 0.80)),
-            n.m("MULTIPLY", ceil_grad, n.rng(val2, 0.0, 1.0, 0.30, 0.95)),
+            n.m("MULTIPLY", n.m("SUBTRACT", up_mask, up_frame), n.m("GREATER_THAN", suite_val, 0.78)),
+            n.m("MULTIPLY", ceil_grad, n.rng(suite_val2, 0.0, 1.0, 0.07, 0.22)),
         )
-        sf_grad = n.rng(xyz[2], 0.55, 4.30, 0.35, 1.65, True)
+        sf_grad = n.rng(xyz[2], 0.55, 4.25, 0.28, 1.25, True)
         sf_lit = n.m(
             "MULTIPLY",
-            n.m("MULTIPLY", n.m("SUBTRACT", sf_mask, sf_transom), n.m("GREATER_THAN", sf_val, 0.35)),
-            n.m("MULTIPLY", sf_grad, n.rng(sf_val, 0.35, 1.0, 0.55, 1.45, True)),
+            n.m("MULTIPLY", n.m("SUBTRACT", sf_mask, sf_transom), n.m("GREATER_THAN", sf_val, 0.38)),
+            n.m("MULTIPLY", sf_grad, n.rng(sf_val, 0.38, 1.0, 0.16, 0.44, True)),
         )
         emit = n.m("MAXIMUM", up_lit, sf_lit)
         up_glow = n.mix(
-            n.m("GREATER_THAN", val2, 0.62),
-            n.mix(
-                n.m("GREATER_THAN", val2, 0.28),
-                (0.95, 0.54, 0.20, 1),
-                (0.86, 0.72, 0.50, 1),
-            ),
-            (0.52, 0.68, 0.86, 1),
+            n.m("GREATER_THAN", suite_val2, 0.55),
+            (0.95, 0.62, 0.28, 1),
+            (0.76, 0.82, 0.88, 1),
         )
         sf_glow = n.mix(
             n.m("GREATER_THAN", sf_val, 0.82),
-            (0.98, 0.62, 0.26, 1),
-            (0.82, 0.88, 0.96, 1),
+            (0.98, 0.66, 0.30, 1),
+            (0.84, 0.88, 0.94, 1),
         )
         glow = n.mix(is_ground, up_glow, sf_glow)
 
-        # Architectural bump: recessed window bays, raised mullions, masonry grit, and subtle glass pane warp
+        # Architectural bump: recessed window bays, raised mullions, masonry grit, and subtle pane warp
         masonry_h = n.m("MULTIPLY", n.m("SUBTRACT", 1.0, mask), noise(18.0, d=4))
-        pane_warp = n.m("MULTIPLY", glass_mask, n.m("MULTIPLY", noise(0.45, d=2), 0.14))
+        pane_warp = n.m("MULTIPLY", glass_mask, n.m("MULTIPLY", noise(0.45, d=2), 0.12))
         facade_h = n.m(
             "ADD",
-            n.m("ADD", masonry_h, n.m("MULTIPLY", frame, 0.45)),
-            n.m("SUBTRACT", pane_warp, n.m("MULTIPLY", glass_mask, 0.65)),
+            n.m("ADD", masonry_h, n.m("MULTIPLY", frame, 0.50)),
+            n.m("SUBTRACT", pane_warp, n.m("MULTIPLY", glass_mask, 0.72)),
         )
         normal = n.n(
             "ShaderNodeBump",
-            {"Height": facade_h, "Distance": 0.032, "Strength": 0.68},
+            {"Height": facade_h, "Distance": 0.036, "Strength": 0.72},
         )
     if mode in ("stone", "deck", "plume"):
         f = noise(1.8 if mode != "plume" else 135)
@@ -269,9 +277,9 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
     }
     if mode == "facade":
         inputs["IOR"] = 1.52
-        inputs["Specular IOR Level"] = 0.65
-        inputs["Coat Weight"] = n.rng(glass_mask, 0, 1, 0.0, 0.85)
-        inputs["Coat Roughness"] = 0.04
+        inputs["Specular IOR Level"] = 0.80
+        inputs["Coat Weight"] = n.rng(glass_mask, 0, 1, 0.0, 0.95)
+        inputs["Coat Roughness"] = 0.025
     if mode == "glass":
         # Subtle architectural glass pane warp + warm street-level interior depth reflection
         g_xyz = n.n("ShaderNodeSeparateXYZ", {0: vec}).outputs
