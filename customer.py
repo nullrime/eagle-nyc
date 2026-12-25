@@ -16,6 +16,123 @@ TURN = 0.68
 GRIP_OFFSET = Vector((0.058, -0.101, 0.104))
 
 
+def gaze(n, base):
+    """Iris and lid detail on the deforming scan in rest-pose metres."""
+    eye = n.n("ShaderNodeAttribute", attribute_name="Orbital detail").outputs["Vector"]
+    x, z, front = n.n("ShaderNodeSeparateXYZ", {0: eye}).outputs[:]
+
+    def distance(u, v):
+        q = n.n("ShaderNodeCombineXYZ", {0: u, 1: v})
+        return n.n("ShaderNodeVectorMath", {0: q}, operation="LENGTH").outputs["Value"]
+
+    def key(values):
+        v = n.n("ShaderNodeValue").outputs[0]
+        for frame, value in values:
+            v.default_value = value
+            v.keyframe_insert("default_value", frame=frame)
+        return v
+
+    # He follows his lunch, then looks up and squints as the talons pass.
+    openness = key(
+        [
+            (395, 0.65),
+            (468, 0.68),
+            (477, 1.0),
+            (482, 0.89),
+            (486, 0.14),
+            (490, 0.12),
+            (498, 0.85),
+        ]
+    )
+    gaze_x = key(
+        [(395, -0.0012), (465, -0.0012), (475, 0.0022), (484, 0.0035), (492, 0.006)]
+    )
+    gaze_z = key(
+        [(395, -0.0018), (465, -0.0017), (475, 0.0007), (484, 0.0025), (492, 0.003)]
+    )
+    a = n.m("DIVIDE", x, 0.0152)
+    height = n.m("MULTIPLY", openness, 0.0057)
+    contour = n.m(
+        "ADD", n.m("MULTIPLY", a, a), n.m("DIVIDE", n.m("ABSOLUTE", z), height)
+    )
+    iris_x = n.m("SUBTRACT", x, gaze_x)
+    iris_z = n.m("SUBTRACT", z, gaze_z)
+    r = distance(iris_x, iris_z)
+    eye_color = n.ramp(
+        n.m("MULTIPLY", r, 100),
+        [
+            (0, (0.003, 0.002, 0.001)),
+            (0.23, (0.006, 0.004, 0.002)),
+            (0.33, (0.065, 0.038, 0.019)),
+            (0.47, (0.036, 0.022, 0.015)),
+            (0.525, (0.009, 0.006, 0.003)),
+            (0.57, (0.285, 0.218, 0.179)),
+            (1, (0.29, 0.21, 0.17)),
+        ],
+    )
+    shine = distance(n.m("ADD", iris_x, 0.0017), n.m("SUBTRACT", iris_z, 0.0017))
+    catchlight = n.rng(shine, 0.0004, 0.00142, 1, 0, True)
+    eye_color = n.mix(catchlight, eye_color, (1.24, 1.11, 0.92, 1))
+    out = n.mix(
+        n.m("MULTIPLY", front, n.rng(contour, 0.89, 1.58, 1, 0, True)),
+        base,
+        (0.03, 0.012, 0.007, 1),
+    )
+    return n.mix(
+        n.m("MULTIPLY", front, n.rng(contour, 0.68, 1.03, 1, 0, True)), out, eye_color
+    )
+
+
+def eyewear(g):
+    rim = solid("Havana frames", (0.035, 0.017, 0.007), 0.21, 0.21)
+    gold = solid("Hinge pins", (0.39, 0.272, 0.149), 0.26, 0.78)
+    for k in (-1, 1):
+        cx = 0.005 + k * 0.0325
+        z = 1.711 - 0.002 * k
+
+        def point(a):
+            x = 0.0275 * np.sign(np.cos(a)) * abs(np.cos(a)) ** 0.81
+            y = -0.113 + 0.005 * k * x / 0.0275
+            v = np.sin(a)
+            return (cx + x, y, z + 0.0208 * np.sign(v) * abs(v) ** 0.83 - 0.05 * x)
+
+        pts = [point(i * np.pi / 28) for i in range(57)]
+        tube(
+            g,
+            rim,
+            pts,
+            [
+                0.00145 + 0.00092 * max(0, float(np.sin(i * np.pi / 28)))
+                for i in range(57)
+            ],
+            8,
+        )
+        piping(
+            g,
+            rim,
+            [
+                (cx + k * 0.026, -0.108, z + 0.007),
+                (0.005 + k * 0.065, -0.107, z + 0.008),
+                (0.005 + k * 0.076, -0.073, z + 0.006),
+                (0.008 + k * 0.088, -0.003, z - 0.001),
+                (0.008 + k * 0.089, 0.017, z - 0.019),
+            ],
+            0.0024,
+        )
+        orb(g, gold, (cx + k * 0.029, -0.111, z + 0.008), (0.002, 0.0008, 0.0012), 10)
+    piping(
+        g,
+        rim,
+        [
+            (-0.002, -0.116, 1.716),
+            (0.001, -0.121, 1.719),
+            (0.009, -0.121, 1.719),
+            (0.012, -0.116, 1.715),
+        ],
+        0.0019,
+    )
+
+
 def fabric_and_skin():
     mat, n = material("Lunch break • adapted from De Artis Digitale")
     if n is None:
@@ -38,7 +155,7 @@ def fabric_and_skin():
     depth = n.mix(
         n.rng(span, 0.2, 0.96), (0.009, 0.0015, 0.0017, 1), (0.063, 0.011, 0.008, 1)
     )
-    color = n.mix(shade, color, depth)
+    color = gaze(n, n.mix(shade, color, depth))
     r, _, b = n.n("ShaderNodeSeparateXYZ", {0: color}).outputs[:]
     warm = n.m("GREATER_THAN", r, b)
     coord = n.n("ShaderNodeTexCoord").outputs["Generated"]
@@ -120,7 +237,41 @@ def crown(upper, head):
     # the rim of the original texture, following the neck and spine.
     g = Batch()
     sun = solid("Crown", (0.251, 0.114, 0.066), 0.54, mode="skin")
+    yarn = solid("Watch cap • navy", (0.019, 0.032, 0.048), mode="knit")
+    seam = solid("Watch cap • turned hem", (0.035, 0.05, 0.077), mode="knit")
+    # Knit crown with a rolled cuff, worn high above the eyebrows.
+    last = None
+    for z, rx, ry, m in [
+        (1.744, 0.078, 0.096, seam),
+        (1.746, 0.092, 0.109, seam),
+        (1.753, 0.095, 0.114, seam),
+        (1.784, 0.094, 0.112, seam),
+        (1.791, 0.091, 0.109, seam),
+        (1.791, 0.085, 0.104, seam),
+        (1.798, 0.084, 0.103, yarn),
+        (1.82, 0.077, 0.096, yarn),
+        (1.843, 0.064, 0.078, yarn),
+        (1.858, 0.042, 0.062, yarn),
+        (1.868, 0.023, 0.04, yarn),
+        (1.868, 0.005, 0.006, yarn),
+        (1.866, 0.0, 0.0, yarn),
+    ]:
+        row = []
+        for i in range(96):
+            a = 2 * np.pi * i / 96
+            fold = 1 + 0.027 * np.cos(5 * a + 11 * z) + 0.011 * np.sin(12 * a + 51 * z)
+            row.append(
+                (
+                    0.01 + rx * np.cos(a) * fold,
+                    0.012 + ry * np.sin(a) * fold + (z - 1.744) * 0.13,
+                    z - 0.017 * np.sin(a) + 0.0023 * np.sin(4 * a + 12 * z),
+                )
+            )
+        if last:
+            g.loft(m, last, row)
+        last = row
     orb(g, sun, (0.011, 0.015, 1.715), (0.080, 0.094, 0.106), 56)
+    eyewear(g)
     patch = finish(g, "Crown repair", upper)
     turn = patch.constraints.new("COPY_ROTATION")
     turn.target = head
@@ -144,6 +295,14 @@ def costume(root, waist, head, sleeve):
     local = me.attributes.new("Lip coordinates", "FLOAT_VECTOR", "POINT")
     lip = (xyz - np.array([0.003, -0.106, 1.635])) / np.array([0.026, 0.026, 0.0065])
     local.data.foreach_set("vector", lip.astype(np.float32).ravel())
+    coords = me.attributes.new("Orbital detail", "FLOAT_VECTOR", "POINT")
+    x, y, z = xyz.T
+    k = np.where(x < 0.005, -1.0, 1.0)
+    dx = x - 0.005 - k * 0.0325
+    orbital = np.column_stack(
+        [dx, z - 1.711 + k * 0.002 + 0.115 * k * dx, smooth(-0.04, -0.075, y)]
+    )
+    coords.data.foreach_set("vector", orbital.astype(np.float32).ravel())
     me.materials.append(fabric_and_skin())
     me.update()
     body = obj(me)

@@ -27,8 +27,8 @@ def light(p, target, power, size, rgb):
 
 
 def illuminate():
-    light((263, 234.5, 19), (262.65, 238, 16), 360, 3.2, (1, 0.79, 0.55))
-    light((261.95, 239, 17.4), (262.7, 237, 16.3), 100, 1.4, (1, 0.49, 0.21))
+    light((263, 234.5, 19), (262.65, 238, 16), 284, 2.45, (1, 0.79, 0.55))
+    light((261.95, 239, 17.4), (262.7, 237, 16.3), 130, 1.4, (1, 0.49, 0.21))
     for y in range(85, 1390, 75):
         light((274, y, 46), (274, y, 15), 29000, 38, (0.71, 0.82, 1))
 
@@ -249,14 +249,15 @@ def crowd():
         visitor(U(288, 309), y)
     # Keep the queue beside the cart, clear of the customer's outline.
     # Orient the first two people toward the counter.
-    for x, y, heading in [
-        (260.16, 241.56, 1.3),
-        (260.19, 239.26, 2.77),
-        (260.39, 235.98, 2.95),
-        (261.11, 230.86, 3.38),
-        (261.38, 251, 0.51),
+    for x, y, heading, style in [
+        (260.16, 241.56, 1.3, 1),
+        (260.19, 239.26, 2.77, 9),
+        (260.48, 235.98, 2.95, 13),
+        (260.99, 230.86, 3.38, 0),
+        (261.38, 251, 0.51, 5),
     ]:
         visitor(x, y, heading)
+        index[-1] = style
     scatter("Avenue • crowds", models, pos, rot, scales, index)
     for i, (y, s, t) in enumerate(
         [
@@ -353,7 +354,7 @@ def flyby():
 def shops():
     g = Batch()
     lights = [
-        solid("Shop window " + str(i), c, emit=0.71)
+        solid("Shop window " + str(i), c, emit=0.33)
         for i, c in enumerate(
             [
                 (0.94, 0.49, 0.179),

@@ -44,10 +44,10 @@ def palette():
         red, \
         navy
     street = solid("After rain", (0.04, 0.04, 0.05), mode="wet")
-    paver = solid("Sidewalk", (0.31, 0.292, 0.265), 0.37, mode="stone")
+    paver = solid("Sidewalk", (0.31, 0.292, 0.265), 0.37, mode="walk")
     signal = solid("Signal green", (0.015, 1, 0.36), emit=3)
     sign = solid("Street green", (0.006, 0.107, 0.041), 0.34)
-    brick = solid("Roman brick", (0.37, 0.118, 0.053), mode="stone")
+    brick = solid("Roman brick", (0.37, 0.118, 0.053), mode="brick")
     stone = solid("Terra cotta", (0.56, 0.318, 0.183), mode="stone")
     led = solid("Cool letters", (0.86, 0.95, 1), emit=2)
     warm = solid("Incandescent", (1, 0.691, 0.34), emit=3)
@@ -150,12 +150,15 @@ def paving():
 
 
 def carnegie():
+    import hall
+
     g = Batch()
     # SE corner. The Renaissance arches turn the corner onto Seventh Avenue.
     for angle, width, base in [
         (0, 45.6, (213.2, 225.18, GROUND)),
         (pi / 2, 61.0, (259.28, 225.27, GROUND)),
     ]:
+        signs = []
         n = round(width / 5.1)
         d = width / n
         g.box(brick, width / 2, 0.27, 20, width, 0.72, 40)
@@ -220,7 +223,7 @@ def carnegie():
                 for k in range(1, 4):
                     g.box(W.steel, x, -0.203, z + h * k / 4, r * 2, 0.044, 0.048)
                 if z == 0:
-                    g.box(warm, x, -0.218, z + h - 0.3, 2 * r, 0.04, 0.45)
+                    hall.hardware(g, x, j, r, h, signs)
             for z in [5.43, 6.12, 6.81]:
                 g.box(stone, x, -0.159, z, d - 0.085, 0.13, 0.055)
             if j % 3 == 0:
@@ -231,6 +234,7 @@ def carnegie():
         ob = g.done("Carnegie Hall • Roman brick and arches")
         ob.location = base
         ob.rotation_euler.z = angle
+        hall.lettering(signs, ob)
 
 
 def cart():

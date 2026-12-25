@@ -50,19 +50,31 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
             "ShaderNodeSeparateXYZ", {0: n.n("ShaderNodeNewGeometry").outputs["Normal"]}
         ).outputs[2]
         mask = n.m("MULTIPLY", mask, n.m("LESS_THAN", n.m("ABSOLUTE", norm), 0.5))
-        cell = n.n(
-            "ShaderNodeVectorMath",
-            {0: vec, 1: (1 / w, 1 / w, 1 / h)},
-            operation="MULTIPLY",
-        )
-        cell = n.n("ShaderNodeVectorMath", {0: cell}, operation="FLOOR")
+        # Keep each blind and lit room in its own bay, including on long
+        # diagonal walls. Vary shade height, spandrels and glass reflectance.
+        col = n.m("FLOOR", n.m("DIVIDE", n.m("ADD", xyz[0], xyz[1]), w))
+        row = n.m("FLOOR", n.m("DIVIDE", xyz[2], h))
+        cell = n.n("ShaderNodeCombineXYZ", {0: col, 1: row, 2: h})
         val = n.n("ShaderNodeTexWhiteNoise", {"Vector": cell}).outputs["Value"]
-        tint = n.mix(val, (0.012, 0.03, 0.045, 1), (0.09, 0.17, 0.22, 1))
+        tint = n.mix(val, (0.008, 0.017, 0.024, 1), (0.083, 0.138, 0.17, 1))
+        shade = n.m("GREATER_THAN", z, n.m("MULTIPLY_ADD", val, 1.58, 0.307))
+        tint = n.mix(n.m("MULTIPLY", shade, 0.59), tint, (0.192, 0.191, 0.167, 1))
+        bar = n.m("LESS_THAN", n.m("ABSOLUTE", n.m("SUBTRACT", a, 0.5)), 0.016)
+        rail = n.m("LESS_THAN", n.m("ABSOLUTE", n.m("SUBTRACT", z, 0.635)), 0.008)
+        frame = n.m("MULTIPLY", mask, n.m("MAXIMUM", bar, rail))
+        stain = n.noise(n.scl(vec, (1, 1, 0.083)), 0.73, 3)
+        base = n.hsv(base, v=n.rng(stain, 0.23, 0.69, 0.52, 1.08))
         base = n.mix(mask, base, tint)
-        rough = n.rng(mask, 0, 1, 0.62, 0.135)
-        metal = n.rng(mask, 0, 1, 0.07, 0.63)
-        emit = n.m("MULTIPLY", mask, n.m("GREATER_THAN", val, 0.975))
-        glow = (1, 0.54, 0.22, 1)
+        base = n.mix(frame, base, (0.072, 0.068, 0.064, 1))
+        glass_mask = n.m("SUBTRACT", mask, frame)
+        rough = n.rng(glass_mask, 0, 1, 0.63, 0.104)
+        metal = n.rng(glass_mask, 0, 1, 0.087, 0.66)
+        emit = n.m("MULTIPLY", glass_mask, n.m("GREATER_THAN", val, 0.937))
+        glow = n.mix(
+            n.m("GREATER_THAN", val, 0.982),
+            (0.73, 0.425, 0.196, 1),
+            (0.38, 0.477, 0.541, 1),
+        )
     if mode in ("stone", "deck", "plume"):
         f = noise(1.8 if mode != "plume" else 135)
         base = n.mix(f, (*(i * 0.38 for i in c), 1), (*(i * 1.52 for i in c), 1))
@@ -105,6 +117,10 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
             },
         )
         base = n.mix(f, (0.002, 0.013, 0.027, 1), (0.017, 0.077, 0.089, 1))
+    if mode in {"roll", "grilled", "paper", "knit", "walk", "brick"}:
+        from surfaces import finish
+
+        base, rough, normal = finish(n, mode, vec, c)
     inputs = {
         "Base Color": base,
         "Roughness": rough,
@@ -126,7 +142,7 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
     bs = n.n("ShaderNodeBsdfPrincipled", inputs)
     # Aerial perspective without ray marching a city-sized volume.
     dist = n.n("ShaderNodeCameraData").outputs["View Distance"]
-    haze = n.m("SUBTRACT", 1, n.m("EXPONENT", n.m("MULTIPLY", dist, -0.00029)))
+    haze = n.m("SUBTRACT", 1, n.m("EXPONENT", n.m("MULTIPLY", dist, -0.000545)))
     air = n.n("ShaderNodeEmission", {"Color": (0.54, 0.625, 0.74, 1), "Strength": 0.83})
     haze = n.m("MULTIPLY", haze, n.n("ShaderNodeLightPath").outputs["Is Camera Ray"])
     surface = n.n("ShaderNodeMixShader", {0: haze, 1: bs, 2: air})
@@ -344,7 +360,7 @@ def eagle(sc):
     from plumage import wing as make_wing
 
     bill = solid("Keratin", (0.91, 0.42, 0.029), 0.34)
-    wings = [make_wing(sign) for sign in (-1,1)]
+    wings = [make_wing(sign) for sign in (-1, 1)]
     g = Batch()
     # Slim upper edge of a hooked bill at the bottom of the field of view.
     for i in range(18):

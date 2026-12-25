@@ -113,14 +113,31 @@ def man():
 
 def meal(tray_pivot):
     g = Batch()
-    bread = solid("Toasted brioche", (0.853, 0.389, 0.092), 0.57, mode="skin")
+    bread = solid("Toasted brioche", (0.853, 0.389, 0.092), 0.57, mode="roll")
     crumb = solid("Crumb", (0.94, 0.704, 0.355), 0.68)
-    dog = solid("Frankfurter", (0.49, 0.092, 0.036), 0.29, mode="skin")
+    dog = solid("Frankfurter", (0.49, 0.092, 0.036), 0.29, mode="grilled")
     mustard = solid("Mustard", (0.98, 0.62, 0.007), 0.27)
-    tray = solid("Paper boat", (0.9, 0.845, 0.701), 0.57)
+    tray = solid("Paper boat", (0.9, 0.845, 0.701), 0.57, mode="paper")
     for k in (-1, 1):
-        orb(g, bread, (0, k * 0.026, 0), (0.111, 0.026, 0.034), 32)
-        orb(g, crumb, (0, k * 0.019, 0.016), (0.102, 0.014, 0.0175), 24)
+        # A soft roll has a flat bottom and nearly straight sides between
+        # the two pinched ends. Vary the crust radius along the split.
+        last = None
+        for j in range(65):
+            t = 2 * j / 64 - 1
+            r = (1 - 0.9999 * t**6) ** 0.41
+            ring = []
+            for l in range(32):
+                phi = tau * l / 32
+                corrugation = 0.00068 * sin(32 * t + 2 * phi) + 0.0004 * cos(
+                    41 * t - phi
+                )
+                y = 0.026 * k + (0.0265 + corrugation) * r * cos(phi)
+                z = max(-0.034, (0.038 + corrugation) * r * sin(phi)) - 0.001
+                ring.append((0.111 * t, y, z))
+            if last:
+                g.loft(bread, last, ring)
+            last = ring
+        orb(g, crumb, (0, k * 0.016, 0.017), (0.103, 0.013, 0.0175), 28)
     tube(
         g,
         dog,
@@ -139,22 +156,30 @@ def meal(tray_pivot):
         [
             (
                 x,
-                0.011 * sin(187 * x),
-                0.044 - 0.005 * (x / 0.114) ** 2 - 0.003 * sin(187 * x) ** 2,
+                0.0105 * sin(170 * x + 0.29 * cos(72 * x)),
+                0.044
+                - 0.005 * (x / 0.114) ** 2
+                - 0.0028 * sin(170 * x + 0.29 * cos(72 * x)) ** 2,
             )
             for x in np.linspace(-0.1, 0.1, 100)
         ],
-        [0.0033] * 100,
+        [0.00335 + 0.0007 * cos(j * 0.28) for j in range(100)],
         8,
     )
     rnd = random.Random(101)
     for i in range(63):
         x = rnd.uniform(-0.082, 0.082)
-        y = rnd.choice([-1, 1]) * 0.034 + rnd.uniform(-0.007, 0.007)
+        y = rnd.choice([-1, 1]) * 0.035 + rnd.uniform(-0.009, 0.009)
         orb(
             g,
             crumb,
-            (x, y, 0.033 * (1 - (x / 0.112) ** 2) ** 0.5),
+            (
+                x,
+                y,
+                0.0374
+                * ((1 - (x / 0.112) ** 6) ** 0.82 - ((abs(y) - 0.026) / 0.0265) ** 2)
+                ** 0.5,
+            ),
             (0.0023, 0.001, 0.001),
             6,
         )
@@ -318,7 +343,8 @@ def grab(tray):
                 )
     finish(g, "Scaled ankle", foot)
     from plumage import leggings
-    leggings(foot,plumage+[solid("Sunlit down",(.155,.084,.039),.69)])
+
+    leggings(foot, plumage + [solid("Sunlit down", (0.155, 0.084, 0.039), 0.69)])
     for x, s in [(-0.038, 1), (0.001, 1), (0.04, 1), (-0.013, -1)]:
         digit = node("Flexing toe", (x, 0, 0.078), foot)
         tube(

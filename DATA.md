@@ -44,11 +44,16 @@ Save the [second OSM map extract](https://api.openstreetmap.org/api/0.6/map.json
 
 - `data/lunch.jpg` is the embedded 1024 × 1024 texture.
 - `data/lunch.npz` is the adapted mesh, also distributed under CC BY 4.0. Joined and welded in Blender, reduced to 73,210 triangles, scaled to metres and trimmed at the soles. The left arm was removed below the sleeve and the side of the shirt reshaped and patched for a new pose. The arrays store signed XYZ in tenths of a millimetre, triangle vertex indices and per-corner UVs scaled by 65535.
+- The current shot adds animated pupil and lid shading on the scan, modeled eyeglass frames and a ribbed knit cap. The eyes and accessories are artistic additions. The scan files themselves have not changed.
 - These files are independent of `prepare.py`. Keep both alongside the city extracts. Include the attribution, license link and modification notice with reused assets or renders. For a video, the description can link here for source details.
 
 ## Portrait
 
 Save the [MakeHuman base mesh](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj) as `base.obj` when rebuilding. Its header records its [CC0 release](https://creativecommons.org/publicdomain/zero/1.0/) by Data Collection AB, Joel Palmius and Jonas Hauquier in 2020. The distributed `portrait.json.gz` contains only the head crop. This crop belongs to the earlier procedural character study.
+
+## West 57th Street detail
+
+The lobby doors, fittings, masonry texture, lighting and concert posters are procedural set dressing. The event listings are fictional. The street is based on the mapped route, with no survey of the current facade or storefronts. The timing of the rain and the pattern of damp paving are artistic choices.
 
 ## Validation scope
 
