@@ -6,12 +6,14 @@ import numpy as np
 from mathutils import Vector, Matrix
 from vendor.bl import material, obj
 from world import Batch, solid
-from action import GROUND, finish, orb, tube, node, animate
-from flight import FOOD, GRAB
+from action import GROUND, finish, orb, tube, node, animate, tray_pose
+from flight import ease
+from timing import physical, FPS
 
 DATA = Path(__file__).resolve().parent / "data"
-ORIGIN = (262.68, 237.805, GROUND)
-TURN = 0.46
+ORIGIN = (262.784, 237.711, GROUND)
+TURN = 0.68
+GRIP_OFFSET = Vector((0.058, -0.101, 0.104))
 
 
 def fabric_and_skin():
@@ -83,13 +85,13 @@ def reaction(body, xyz):
     body.shape_key_add(name="Rest")
     key = body.shape_key_add(name="Notice the eagle")
     altered = xyz.copy()
-    altered[:, 2] += 0.004 * brow - 0.009 * corners - 0.004 * jaw
+    altered[:, 2] += 0.004 * brow - 0.0105 * corners - 0.008 * jaw
     altered[:, 0] -= 0.004 * corners * np.sign(x - 0.011)
     key.data.foreach_set("co", altered.ravel())
     animate(
         key,
         "value",
-        [(13.94, 0.17), (14.43, 0.32), (14.88, 0.84), (15.11, 1.0), (15.49, 0.81)],
+        [(13.94, 0.37), (15.075, 0.46), (15.22, 1.0), (15.49, 0.89)],
     )
 
 
@@ -108,7 +110,7 @@ def crown(upper, head):
     patch.data.transform(Matrix.Translation(-head.location))
 
 
-def costume(root, waist, head):
+def costume(root, waist, head, sleeve):
     with np.load(DATA / "lunch.npz", allow_pickle=False) as data:
         xyz = data["xyz"].astype(np.float32) / 10000
         tri = data["tri"]
@@ -126,39 +128,62 @@ def costume(root, waist, head):
     reaction(body, xyz)
     x, y, z = xyz.T
     # Neck moves first. The waist carries both the head and the shoulders.
+    bend(
+        body,
+        sleeve,
+        smooth(0.145, 0.26, x) * smooth(1.151, 1.255, z) * smooth(1.545, 1.305, z),
+    )
     bend(body, head, smooth(1.495, 1.605, z) * smooth(0.18, 0.108, np.abs(x)))
     bend(body, waist, smooth(0.83, 1.185, z))
     return body
 
 
-def serving_arm(upper, wrist):
-    g = Batch()
+def make_arm():
+    # Build each limb in bone coordinates, with the local Z axis along the bone.
     skin = solid("Hand", (0.312, 0.179, 0.118), 0.52, mode="skin")
-    # Upper arm emerges under the short sleeve. Offset the belly of the
-    # flexors toward the elbow and narrow the twin tendons into the wrist.
-    curve = [
-        (0.272, -0.082, 1.337, 0.043),
-        (0.281, -0.072, 1.28, 0.049),
-        (0.289, -0.090, 1.205, 0.053),
-        (0.292, -0.119, 1.145, 0.056),
-        (0.295, -0.141, 1.119, 0.052),
-        (0.298, -0.171, 1.117, 0.048),
-        (0.305, -0.205, 1.127, 0.054),
-        (0.315, -0.249, 1.145, 0.052),
-        (0.323, -0.316, 1.17, 0.043),
-        (0.325, -0.39, 1.197, 0.033),
-        (*wrist, 0.031),
-        (*tuple(wrist + Vector((0.008, -0.025, 0.012))), 0.027),
-    ]
-    piping(g, skin, [p[:3] for p in curve], [p[3] for p in curve], 32)
-    finish(g, "Forearm", upper)
+    g = Batch()
+    arm = node("Upper arm")
+    fore = node("Elbow")
+    for parent, label, rings in [
+        (
+            arm,
+            "Biceps",
+            [
+                (0.083, 0.012),
+                (0.125, 0.031),
+                (0.179, 0.049),
+                (0.236, 0.052),
+                (0.297, 0.047),
+                (0.316, 0.043),
+            ],
+        ),
+        (
+            fore,
+            "Forearm",
+            [
+                (0, 0.043),
+                (0.064, 0.052),
+                (0.112, 0.051),
+                (0.194, 0.041),
+                (0.26, 0.033),
+                (0.295, 0.031),
+                (0.316, 0.025),
+            ],
+        ),
+    ]:
+        piping(g, skin, [(0, 0, z) for z, r in rings], [r for z, r in rings], 32)
+        if parent == fore:
+            orb(g, skin, (0, 0, 0), (0.049, 0.047, 0.049), 24)
+            orb(g, skin, (0, 0, 0.298), (0.033, 0.032, 0.032), 20)
+        finish(g, label, parent)
+    wrist = Vector((0, 0, 0.298))
     # The original scan has a watch. Rebuild the band on the posed wrist.
     strap = solid("Watch strap", (0.021, 0.013, 0.008), 0.56)
     steel = solid("Watch bezel", (0.42, 0.43, 0.45), 0.23, 0.87)
     dial = solid("Dial", (0.007, 0.012, 0.02), 0.2, 0.35)
-    centre = wrist + Vector((-0.002, 0.032, -0.012))
-    axis = Vector((0.024, -1, 0.37)).normalized()
-    side = axis.cross(Vector((0, 0, 1))).normalized()
+    centre = wrist + Vector((0, 0, -0.038))
+    axis = Vector((0, 0, 1))
+    side = Vector((1, 0, 0))
     down = axis.cross(side).normalized()
     g.rod(strap, centre - 0.012 * axis, centre + 0.012 * axis, 0.0365, 48)
     g.rod(steel, centre + 0.032 * down, centre + 0.039 * down, 0.021, 48)
@@ -170,10 +195,11 @@ def serving_arm(upper, wrist):
         32,
         Matrix([side, axis, down]).transposed(),
     )
-    for arm in [side * 0.014, axis * 0.010]:
+    for needle in [side * 0.014, axis * 0.010]:
         base = centre + 0.041 * down
-        g.rod(steel, base, base + arm, 0.0008, 6)
-    finish(g, "Wristwatch", upper)
+        g.rod(steel, base, base + needle, 0.0008, 6)
+    finish(g, "Wristwatch", fore)
+    return arm, fore
 
 
 def spline(points, steps=4):
@@ -204,11 +230,11 @@ def piping(g, mat, points, r, n=8):
     )
 
 
-def palm(upper, wrist):
+def palm():
     g = Batch()
     skin = solid("Hand", (0.312, 0.179, 0.118), 0.52, mode="skin")
     nail = solid("Nails", (0.606, 0.316, 0.207), 0.37)
-    hand = node("Bend wrist", wrist, upper)
+    hand = node("Bend wrist")
     orb(g, skin, (0.032, -0.062, 0.031), (0.047, 0.079, 0.031), 24)
     piping(
         g,
@@ -236,65 +262,93 @@ def palm(upper, wrist):
         skin,
         [
             (0.058, -0.026, 0.018),
-            (0.09, -0.057, 0.05),
-            (0.106, -0.076, 0.071),
-            (0.118, -0.099, 0.088),
+            (0.09, -0.043, 0.044),
+            (0.106, -0.047, 0.072),
+            (0.118, -0.053, 0.094),
         ],
         [0.024, 0.018, 0.014, 0.009],
         14,
     )
     finish(g, "Fingers and thumb", hand)
-    animate(
-        hand,
-        "rotation_euler",
-        [
-            (GRAB, (0, 0, 0)),
-            (15.34, (-0.31, -0.06, 0.116)),
-            (15.7, (0.105, 0.075, 0.19)),
-        ],
-    )
+    return hand
+
+
+def orient(bone, origin, axis, frame):
+    bone.location = origin
+    bone.rotation_mode = "QUATERNION"
+    q = axis.to_track_quat("Z", "Y")
+    q.make_compatible(bone.rotation_quaternion)
+    bone.rotation_quaternion = q
+    bone.keyframe_insert("location", frame=frame)
+    bone.keyframe_insert("rotation_quaternion", frame=frame)
 
 
 def man():
-    # Coordinates are local to the planted feet. Rotate the torso about
-    # the hip line after contact, keeping both boots on the pavement.
+    # Both feet stay fixed. Only the shirt sleeve follows the upper arm.
     root = node("Lunch break", ORIGIN)
     root.rotation_euler.z = TURN
     waist = node("Weight transfer", (0, 0, 0.973), root)
     upper = node("Shoulders", (0, 0, -0.973), waist)
     head = node("Follow the bird", (0.007, 0.016, 1.563), root)
-    costume(root, waist, head)
+    shoulder = Vector((0.251, -0.039, 1.424))
+    sleeve = node("Moving sleeve", shoulder, root)
+    costume(root, waist, head, sleeve)
     crown(upper, head)
-    food = Matrix.Rotation(-TURN, 3, "Z") @ (Vector(FOOD) - Vector(ORIGIN))
-    wrist = food + Vector((-0.058, 0.101, -0.104))
-    serving_arm(upper, wrist)
-    palm(upper, wrist)
-    animate(
-        waist,
-        "rotation_euler",
-        [
-            (12, (0.035, -0.042, -0.067)),
-            (13.95, (0.026, -0.036, -0.018)),
-            (14.63, (0.011, -0.016, 0)),
-            (14.98, (0, 0, 0)),
-            (GRAB, (0, 0, 0)),
-            (15.48, (-0.097, -0.128, 0.168)),
-            (15.88, (-0.068, -0.095, 0.421)),
-            (16.52, (0, -0.073, 0.361)),
-        ],
-    )
-    animate(
-        head,
-        "rotation_euler",
-        [
-            (12, (0.238, 0.01, 0.398)),
-            (13.88, (0.276, 0.065, 0.315)),
-            (14.35, (0.062, -0.021, -0.251)),
-            (14.84, (0.064, -0.046, -0.154)),
-            (15.06, (0.082, -0.019, -0.078)),
-            (15.17, (0.073, 0.015, 0.131)),
-            (15.27, (0.039, 0.061, 0.55)),
-            (15.63, (-0.169, 0.05, 1.129)),
-            (16.11, (-0.247, 0.01, 1.218)),
-        ],
-    )
+    arm, fore = make_arm()
+    wrist = palm()
+    tray = node("Paper boat")
+    rot = Matrix.Rotation(TURN, 3, "Z")
+    for frame in range(395, 535):
+        t = float(physical((frame - 1) / FPS))
+        bite = ease(t, 14.34, 15.12)
+        alarm = ease(t, 15.1, 15.285)
+        pull = ease(t, 15.215, 15.458)
+        turn = ease(t, 15.32, 15.83)
+        # His gaze follows the food until the last fraction of a second.
+        head.rotation_euler = (
+            0.39 + 0.174 * bite - 0.68 * alarm - 0.09 * pull,
+            -0.08 + 0.13 * alarm,
+            0.27 - 0.17 * bite + 0.20 * alarm + 0.49 * pull + 0.26 * turn,
+        )
+        waist.rotation_euler = (
+            0.031 + 0.072 * bite - 0.19 * alarm,
+            -0.026 + 0.057 * bite - 0.125 * pull,
+            -0.052 - 0.042 * bite + 0.19 * pull + 0.24 * turn,
+        )
+        for ctl in (head, waist):
+            ctl.keyframe_insert("rotation_euler", frame=frame)
+        center, angle = tray_pose(t)
+        tray.location = center
+        tray.rotation_euler = angle
+        tray.keyframe_insert("location", frame=frame)
+        tray.keyframe_insert("rotation_euler", frame=frame)
+        hand_rotation = tray.rotation_euler.to_matrix() @ Matrix.Rotation(0.46, 3, "Z")
+        wrist.rotation_mode = "QUATERNION"
+        wrist.rotation_quaternion = hand_rotation.to_quaternion()
+        wrist.location = Vector(center) - hand_rotation @ GRIP_OFFSET
+        wrist.keyframe_insert("location", frame=frame)
+        wrist.keyframe_insert("rotation_quaternion", frame=frame)
+        # Two-bone inverse kinematics. Both lengths stay fixed as the wrist
+        # comes up toward the mouth and snaps away with the empty paper.
+        torso = waist.rotation_euler.to_matrix()
+        pivot = Vector(ORIGIN) + rot @ (
+            waist.location + torso @ (shoulder - waist.location)
+        )
+        span = wrist.location - pivot
+        length = span.length
+        axis = span.normalized()
+        a, b = 0.316, 0.298
+        assert abs(a - b) < length < a + b, (frame, length)
+        pole = rot @ Vector((0.49, -0.41, -1.0))
+        pole = (pole - axis * pole.dot(axis)).normalized()
+        along = (length**2 + a * a - b * b) / (2 * length)
+        elbow = pivot + axis * along + pole * (a * a - along * along) ** 0.5
+        orient(arm, pivot, elbow - pivot, frame)
+        orient(fore, elbow, wrist.location - elbow, frame)
+        rest = Vector((0.038, -0.051, -0.302))
+        sleeve.rotation_mode = "QUATERNION"
+        sleeve.rotation_quaternion = rest.rotation_difference(
+            torso.transposed() @ rot.transposed() @ (elbow - pivot)
+        )
+        sleeve.keyframe_insert("rotation_quaternion", frame=frame)
+    return tray

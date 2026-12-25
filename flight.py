@@ -8,7 +8,7 @@ from timing import FPS, DURATION, PICKUP, physical
 
 FRAMES = FPS * DURATION
 GRAB = float(physical(PICKUP))
-FOOD = np.array([263.26, 237.5, 16.245])
+FOOD = np.array([263.108, 237.538, 16.409])
 # Physical second, right, forward, altitude (metres). Continue down Seventh
 # only for the extended cut. Both cuts have the same approach and escape.
 KEYS = np.array(
@@ -94,9 +94,9 @@ def path(t):
     glance = ease(t, 14.22, 15.01) * (1 - ease(t, 15.08, 15.2))
     yaw += glance * (-16.5 - yaw)
     pitch += glance * (-5.5 - pitch)
-    lock = ease(t, 15.005, 15.2) * (1 - ease(t, 15.25, 15.85))
-    yaw = yaw * (1 - lock) - 32.95 * lock
-    pitch = pitch * (1 - lock) - 42.65 * lock
+    lock = ease(t, 15.038, 15.2) * (1 - ease(t, 15.285, 15.85))
+    yaw = yaw * (1 - lock) - 43.9 * lock
+    pitch = pitch * (1 - lock) - 22.8 * lock
     return np.array([*p, yaw, pitch, bank])
 
 

@@ -142,7 +142,12 @@ def init():
     c.sample_clamp_indirect = 7
     r.use_persistent_data = True
     r.use_motion_blur = preset not in ("check", "animatic")
-    r.motion_blur_shutter = 0.385
+    # Shorten the exposure as the camera tracks from his face to the food.
+    # Preserve the longer shutter and smooth movement on the rest of the route.
+    if r.use_motion_blur:
+        for i, duration in [(425, 0.385), (453, 0.09), (492, 0.09), (526, 0.385)]:
+            r.motion_blur_shutter = duration
+            r.keyframe_insert("motion_blur_shutter", frame=i)
     r.image_settings.file_format = "PNG"
     r.image_settings.color_mode = "RGB"
     r.image_settings.color_depth = (

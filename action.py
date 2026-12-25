@@ -108,10 +108,10 @@ def animate(o, attr, values):
 def man():
     from customer import man as build_customer
 
-    build_customer()
+    return build_customer()
 
 
-def meal():
+def meal(tray_pivot):
     g = Batch()
     bread = solid("Toasted brioche", (0.853, 0.389, 0.092), 0.57, mode="skin")
     crumb = solid("Crumb", (0.94, 0.704, 0.355), 0.68)
@@ -166,14 +166,46 @@ def meal():
     g.loft(tray, rect(0.111, 0.046, -0.036), rect(0.126, 0.059, -0.014))
     g.loft(W.red, rect(0.126, 0.059, -0.014), rect(0.128, 0.061, -0.009))
     g.face(tray, *rect(0.111, 0.046, -0.036))
-    finish(g, "Deli paper", food, False)
+    # A few crumbs and a streak of mustard remain on the paper.
+    for i in range(13):
+        x = rnd.uniform(-0.088, 0.086)
+        y = rnd.uniform(-0.033, 0.035)
+        orb(g, crumb, (x, y, -0.035), (0.0023, 0.0013, 0.0009), 8)
+    for i in range(4):
+        orb(
+            g,
+            mustard,
+            (0.059 - i * 0.006, 0.023 - i * 0.002, -0.035),
+            (0.008 - i * 0.0015, 0.003 - i * 0.0005, 0.0011),
+            10,
+        )
+    finish(g, "Deli paper", tray_pivot, False)
     return food
+
+
+def tray_pose(t):
+    # He is still lifting the food when it is snatched. The empty tray
+    # follows his startled hand down against his shirt after release.
+    lift = ease(t, 14.33, 15.28)
+    end = ease(GRAB, 14.33, 15.28)
+    recoil = ease(t, 15.219, 15.404)
+    settle = ease(t, 15.404, 15.77)
+    offset = np.array([0.124, -0.012, -0.342]) * (1 - min(lift, end) / end)
+    offset += (
+        np.array([-0.103, 0.019, -0.234]) * recoil
+        + np.array([0.039, -0.041, -0.111]) * settle
+    )
+    return FOOD + offset, (
+        0.03 * lift - 0.34 * recoil + 0.23 * settle,
+        0.21 * lift - 0.23 * recoil,
+        0.28 - 0.32 * lift + 0.55 * recoil,
+    )
 
 
 def catch_pose(t):
     p, R, _, _ = pose(t)
     # Extend from beneath the body with bounded reach. The toes do not
-    # track the stationary bun from metres away. Load the grip at contact.
+    # follow the bun during the approach. Lift the bun clear of the tray.
     extension = ease(t, 14.87, GRAB)
     tuck = ease(t, GRAB + 0.035, GRAB + 0.365)
     grip = FOOD - pose(GRAB)[0]
@@ -182,12 +214,13 @@ def catch_pose(t):
     clawpos = p + rest * (1 - unfolded) + grip * unfolded
     # The foot retracts backwards as the meal clears the hand.
     clawpos[1] -= 0.113 * ease(t, GRAB, GRAB + 0.055) * (1 - tuck)
-    mealpos = FOOD.copy() if t < GRAB else clawpos.copy()
+    clawpos[2] += 0.067 * ease(t, GRAB, GRAB + 0.026) * (1 - tuck)
+    mealpos = tray_pose(t)[0] if t < GRAB else clawpos.copy()
     return mealpos, clawpos
 
 
-def grab():
-    food = meal()
+def grab(tray):
+    food = meal(tray)
     amber = solid("Tarsus", (0.37, 0.157, 0.011), 0.54, mode="plume")
     claw = solid("Horn", (0.013, 0.010, 0.009), 0.31)
     g = Batch()
@@ -206,12 +239,14 @@ def grab():
         g,
         plumage[0],
         [
+            (-0.211, -0.725, -0.097),
+            (-0.169, -0.563, -0.067),
             (-0.131, -0.45, -0.044),
             (-0.135, -0.29, -0.078),
             (-0.118, -0.235, -0.04),
             (-0.106, -0.204, -0.009),
         ],
-        [0.060, 0.047, 0.039, 0.028],
+        [0.077, 0.069, 0.060, 0.047, 0.039, 0.028],
         24,
     )
     rng = random.Random(920)
@@ -329,9 +364,14 @@ def grab():
             "rotation_euler",
             [(14.88, (s * 1.1, 0, 0)), (15.18, (s * 0.75, 0, 0)), (15.23, (0, 0, 0))],
         )
-    for frame in range(421, 535):
+    for frame in range(395, 535):
         t = float(physical((frame - 1) / FPS))
         a, b = catch_pose(t)
+        angle = tray_pose(min(t, GRAB))[1]
+        food.rotation_euler = angle
+        food.keyframe_insert("rotation_euler", frame=frame)
+        foot.rotation_euler = angle
+        foot.keyframe_insert("rotation_euler", frame=frame)
         for o, pos in ((food, a), (foot, b)):
             o.location = pos
             o.keyframe_insert("location", frame=frame)
@@ -350,5 +390,4 @@ def grab():
 
 
 def stage():
-    man()
-    grab()
+    grab(man())

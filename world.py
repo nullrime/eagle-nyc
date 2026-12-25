@@ -463,8 +463,8 @@ def eagle(sc):
                 transform = R @ np.asarray(o.rotation_euler.to_matrix())
                 verts = points @ transform.T + p + R @ np.asarray(o.location)
                 for center, rad in [
-                    ([262.68, 237.765, 16.58], 0.231),
-                    ([262.68, 237.805, 16.17], 0.38),
+                    ([262.823, 237.667, 16.59], 0.231),
+                    ([262.784, 237.711, 16.17], 0.38),
                 ]:
                     gap = min(gap, np.linalg.norm(verts - center, axis=1).min() - rad)
     print(

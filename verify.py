@@ -22,7 +22,7 @@ def timing():
         assert xyz[0, 1] < 0 and xyz[-1, 1] > (270 if duration == 20 else 1250)
         eye, rotation, *_ = pose(GRAB)
         target = rotation.T @ (FOOD - eye)
-        assert -0.62 < target[2] < -0.47 and max(abs(target[:2])) < 0.06
+        assert -0.64 < target[2] < -0.56 and max(abs(target[:2])) < 0.06
         print(
             f"{duration}s, {len(times) - 1} frames, {length:.1f} m, pickup at frame {grab_index + 1}"
         )

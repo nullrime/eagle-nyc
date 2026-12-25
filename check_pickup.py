@@ -48,6 +48,8 @@ def check():
     before = points.copy()
     max_slide = max_turn = 0.0
     hits = []
+    lift = []
+    tray = objects["Paper boat"]
     for frame in range(contact - 75, contact + 39):
         sc.frame_set(frame)
         body.evaluated_get(dg).data.vertices.foreach_get("co", points.ravel())
@@ -55,9 +57,24 @@ def check():
         max_slide = max(max_slide, float(delta[soles].max()))
         max_turn = max(max_turn, float(delta[head].max()))
         meal = objects["Lunch pivot"].matrix_world.translation
+        paper = tray.matrix_world.translation
+        grip = objects["Bend wrist"].matrix_world @ Vector((0.058, -0.101, 0.104))
+        assert (paper - grip).length < 0.00015, frame
+        elbow = objects["Elbow"].matrix_world.translation
+        shoulder = objects["Upper arm"].matrix_world.translation
+        assert abs((elbow - shoulder).length - 0.316) < 0.00015
+        assert (
+            abs((objects["Bend wrist"].matrix_world.translation - elbow).length - 0.298)
+            < 0.00015
+        )
         if frame <= contact:
-            assert (meal - target).length < 0.0001, frame
-        elif frame <= contact + 20:
+            assert (meal - paper).length < 0.00015, frame
+            lift.append(meal.z)
+        if frame == contact + 12:
+            assert (meal - paper).length > 0.45
+        elif frame == contact + 31:
+            assert paper.z < target.z - 0.18
+        if contact <= frame <= contact + 20:
             assert (objects["Grip"].matrix_world.translation - meal).length < 0.0001, (
                 frame
             )
@@ -83,4 +100,5 @@ def check():
         flush=True,
     )
     assert max_slide < 0.0001 and 0.03 < max_turn < 0.4
+    assert lift[-1] - lift[0] > 0.30 and min(np.diff(lift)) > -0.0002
     assert not hits
