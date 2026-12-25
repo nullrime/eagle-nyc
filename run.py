@@ -170,9 +170,16 @@ def init():
     # Shorten the exposure as the camera tracks from his face to the food.
     # Preserve the longer shutter and smooth movement on the rest of the route.
     if r.use_motion_blur:
-        for i, duration in [(425, 0.385), (453, 0.09), (492, 0.09), (526, 0.385)]:
+        for i, duration in [(435, 0.385), (460, 0.10), (490, 0.10), (518, 0.385)]:
             r.motion_blur_shutter = duration
             r.keyframe_insert("motion_blur_shutter", frame=i)
+        if sc.animation_data and sc.animation_data.action:
+            for fc in sc.animation_data.action.fcurves:
+                if fc.data_path == "render.motion_blur_shutter":
+                    for kp in fc.keyframe_points:
+                        kp.interpolation = "BEZIER"
+                        kp.handle_left_type = "AUTO_CLAMPED"
+                        kp.handle_right_type = "AUTO_CLAMPED"
     r.image_settings.file_format = "PNG"
     r.image_settings.color_mode = "RGB"
     r.image_settings.color_depth = (
