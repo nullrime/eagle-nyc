@@ -145,6 +145,7 @@ For an extended flight through Times Square, add `--seconds 90` to each command.
 ## Other commands
 
 - `bash fly.command verify` checks both timelines, speeds, modeled support load, landmark elevations, pickup framing and camera clearance from the building volumes. It also checks the customer’s planted feet over 114 frames, checks arm lengths, the lift, grip alignment at frame 481 and separation from the tray and tests the four toes against the hand mesh at every frame from 471 through 491. It renders nothing.
+- `bash fly.command gate` runs `verify`, then renders the six realism gate frames at the same 960 × 540, 16-sample preview settings. When all six frames are present and `ffmpeg` is available, it writes a labeled 2×3 `gate-contact.jpg` in the output folder. Override the frames with `--frames` if needed.
 - `bash fly.command check` renders inexpensive keyframes. The built scene also samples feather clearance against simplified volumes for the customer’s head and torso.
 - `bash fly.command rush` renders a 640 × 360 movie at 30 fps. This takes longer than the animatic.
 - `bash fly.command scene` saves an editable Blender scene. Select camera view to inspect the route.
