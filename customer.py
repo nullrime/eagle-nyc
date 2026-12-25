@@ -237,12 +237,20 @@ def reaction(body, xyz):
         "value",
         [(13.94, 0.10), (15.075, 0.16), (15.22, 1.0), (15.49, 0.89)],
     )
-    # Post-snatch startle jaw drop and brow flinch (frames 482-490)
+    # Post-snatch startle jaw drop and brow flinch (frames 482-490).
+    # Keep the extra mandible drop strictly below the upper-lip seam (z < 1.628)
+    # with zero extra aperture pull so no upper-lip scan sliver stretches across the mouth.
+    chin_jaw = (
+        smooth(1.628, 1.608, z)
+        * smooth(1.545, 1.595, z)
+        * smooth(0.068, 0.022, np.abs(x - 0.003))
+        * cheek
+    )
     flinch_key = body.shape_key_add(name="Snatch flinch")
     flinched = xyz.copy()
-    flinched[:, 2] += 0.005 * brow - 0.006 * corners - 0.014 * jaw
-    flinched[:, 0] -= 0.003 * corners * np.sign(x - 0.011)
-    flinched[:, 1] += 0.005 * aperture + 0.003 * jaw
+    flinched[:, 2] += 0.005 * brow - 0.004 * corners - 0.007 * chin_jaw
+    flinched[:, 0] -= 0.002 * corners * np.sign(x - 0.011)
+    flinched[:, 1] += 0.002 * chin_jaw
     flinch_key.data.foreach_set("co", flinched.ravel())
     animate(
         flinch_key,
