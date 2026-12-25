@@ -2,11 +2,11 @@
 
 import bpy, bmesh, random
 import numpy as np
-from math import sin, cos, pi, tau
+from math import sin, cos, pi, tau, exp, atan2, hypot
 from mathutils import Vector, Matrix
 import world as W
 from world import Batch, solid
-from flight import FPS, GRAB, FOOD, ease, pose
+from flight import FPS, GRAB, FOOD, ease, pose, dynamics
 from timing import screen, physical
 
 GROUND = 14.93
@@ -220,11 +220,23 @@ def tray_pose(t):
         np.array([-0.103, 0.019, -0.234]) * recoil
         + np.array([0.039, -0.041, -0.111]) * settle
     )
-    return FOOD + offset, (
+    angles = (
         0.03 * lift - 0.34 * recoil + 0.23 * settle,
         0.21 * lift - 0.23 * recoil,
         0.28 - 0.32 * lift + 0.55 * recoil,
     )
+    if t > GRAB:
+        dt = t - GRAB
+        impulse = (dt * 14.0) * exp(-9.5 * dt)
+        osc = exp(-7.2 * dt) * sin(27.5 * dt) * min(1.0, dt / 0.025)
+        offset = offset + np.array([0.014, -0.009, -0.038]) * impulse
+        offset = offset + np.array([0.007, 0.005, 0.012]) * osc
+        angles = (
+            angles[0] + 0.22 * impulse - 0.11 * osc,
+            angles[1] + 0.13 * impulse + 0.08 * osc,
+            angles[2] - 0.26 * impulse + 0.14 * osc,
+        )
+    return FOOD + offset, angles
 
 
 def catch_pose(t):
@@ -392,29 +404,54 @@ def grab(tray):
             "rotation_euler",
             [(14.88, (s * 1.1, 0, 0)), (15.18, (s * 0.75, 0, 0)), (15.23, (0, 0, 0))],
         )
+    grab_angle = tray_pose(GRAB)[1]
     for frame in range(395, 535):
         t = float(physical((frame - 1) / FPS))
         a, b = catch_pose(t)
-        angle = tray_pose(min(t, GRAB))[1]
-        food.rotation_euler = angle
+        if t <= GRAB:
+            angle = tray_pose(t)[1]
+            food.rotation_euler = angle
+            foot.rotation_euler = angle
+        else:
+            dt = t - GRAB
+            _, v, _ = dynamics(t)
+            drag_ramp = ease(t, GRAB, GRAB + 0.42)
+            swing = exp(-3.4 * dt) * sin(9.8 * dt) * min(1.0, dt / 0.04)
+            air_pitch = atan2(-v[2], hypot(v[0], v[1]))
+            food.rotation_euler = (
+                grab_angle[0] + drag_ramp * (0.55 * air_pitch) + 0.18 * swing,
+                grab_angle[1] + 0.09 * swing + 0.06 * drag_ramp,
+                grab_angle[2] + drag_ramp * 0.14 - 0.07 * swing,
+            )
+            foot.rotation_euler = grab_angle
         food.keyframe_insert("rotation_euler", frame=frame)
-        foot.rotation_euler = angle
         foot.keyframe_insert("rotation_euler", frame=frame)
         for o, pos in ((food, a), (foot, b)):
             o.location = pos
             o.keyframe_insert("location", frame=frame)
-    # Hide before extension and after the foot folds under the breast.
-    for o, t1 in [(foot, 14.81), (food, -2)]:
-        animate(
-            o,
-            "scale",
-            [
-                (t1 - 0.1, (0.00001,) * 3),
-                (t1, (1.0,) * 3),
-                (15.60, (1.0,) * 3),
-                (15.69, (0.00001,) * 3),
-            ],
-        )
+    animate(
+        foot,
+        "scale",
+        [
+            (14.71, (0.00001,) * 3),
+            (14.81, (1.0,) * 3),
+            (15.60, (1.0,) * 3),
+            (15.69, (0.00001,) * 3),
+        ],
+    )
+    animate(
+        food,
+        "scale",
+        [
+            (-2.1, (0.00001,) * 3),
+            (-2.0, (1.0,) * 3),
+            (GRAB, (1.0,) * 3),
+            (GRAB + 0.018, (1.03, 0.94, 0.95)),
+            (GRAB + 0.11, (1.01, 0.97, 0.98)),
+            (15.60, (1.01, 0.97, 0.98)),
+            (15.69, (0.00001,) * 3),
+        ],
+    )
 
 
 def stage():

@@ -1,7 +1,7 @@
 """Linked street vehicles in metres. Forward is local +Y, wheel axes run along X."""
 
 import random
-from math import sin, cos, pi, tau, sqrt, atan, hypot
+from math import sin, cos, pi, tau, sqrt, atan, hypot, exp
 import bpy
 import world as W
 import street as S
@@ -345,18 +345,42 @@ def instance(model, pair):
     return car, wheels
 
 
+def suspension(y, speed, phase):
+    """Sprung-mass heave and pitch over pavement and crosswalk crowns."""
+    k = 2 * pi * 1.35 / max(speed, 1.0)
+    heave = 0.011 * sin(k * y + phase) + 0.0045 * sin(2.1 * k * y + 1.3 * phase)
+    pitch = 0.007 * sin(k * y + phase + 0.85) + 0.0028 * cos(1.7 * k * y + phase)
+    for cy in S.CROSS[:13]:
+        d = y - cy
+        crown = exp(-(d / 0.62) ** 2)
+        heave += (0.016 + 0.004 * cos(phase + cy * 0.01)) * crown
+        pitch += 0.014 * d * exp(-(d / 0.78) ** 2)
+    return heave, pitch
+
+
 def drive(model, pair, offset, y0, speed, keys):
     car, axles = instance(model, pair)
     slope = S.mid(1) - S.mid(0)
     car.rotation_euler.z = -atan(slope)
+    phase = (y0 * 0.17 + offset * 2.3) % tau
+    axle_ys = [axle.location.y for axle in axles]
     # Share one exact travel distance between both axles and translation.
     # Negative rotation around X cancels +Y velocity at the contact patch.
     for frame, t in keys:
         travel = t * speed
         y = y0 + travel / hypot(1, slope)
-        car.location = (S.mid(y) + offset, y, ROAD)
+        if frame > 1:
+            heave, pitch = suspension(y, speed, phase)
+        else:
+            heave, pitch = 0.0, 0.0
+        car.location = (S.mid(y) + offset, y, ROAD + heave)
+        car.rotation_euler.x = pitch
         car.keyframe_insert("location", frame=frame)
-        for axle in axles:
+        car.keyframe_insert("rotation_euler", index=0, frame=frame)
+        for axle, ly in zip(axles, axle_ys):
+            local_z = (RADIUS - heave - ly * sin(pitch)) / max(cos(pitch), 1e-6)
+            axle.location.z = local_z
+            axle.keyframe_insert("location", index=2, frame=frame)
             axle.rotation_euler.x = -travel / RADIUS
             axle.keyframe_insert("rotation_euler", index=0, frame=frame)
     # keyframe_insert uses Bézier easing even with linear UI defaults.
@@ -379,8 +403,16 @@ def drive(model, pair, offset, y0, speed, keys):
 def traffic():
     rand = random.Random(221)
     models, pair = fleet()
-    # Linear in physical time. Sample each frame in the two speed ramps.
-    frames = [-2, *range(443, 460), *range(503, 521), DURATION * FPS + 6]
+    # Dense keys through the hero window; every frame on the two speed ramps.
+    frames = sorted(
+        {
+            -2,
+            DURATION * FPS + 6,
+            *range(390, 549, 3),
+            *range(443, 460),
+            *range(503, 521),
+        }
+    )
     keys = [(f, float(physical((f - 1) / FPS))) for f in frames]
     # Stagger the platoons. Vehicles sharing a lane keep their separation.
     for lane, (dx, speed, anchor) in enumerate(
