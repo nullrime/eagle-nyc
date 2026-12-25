@@ -449,35 +449,51 @@ def flyby():
 def shops():
     g = Batch()
     lights = [
-        solid("Shop window " + str(i), c, emit=0.33)
-        for i, c in enumerate(
+        solid("Shop interior " + str(i), c, 0.85, emit=e)
+        for i, (c, e) in enumerate(
             [
-                (0.94, 0.49, 0.179),
-                (0.376, 0.511, 0.688),
-                (0.83, 0.658, 0.399),
-                (0.217, 0.109, 0.067),
+                ((0.88, 0.56, 0.28), 0.20),
+                ((0.52, 0.62, 0.74), 0.14),
+                ((0.78, 0.64, 0.44), 0.18),
+                ((0.28, 0.19, 0.13), 0.10),
             ]
         )
     ]
-    names = [
-        "PIZZA",
-        "CAFÉ",
-        "MARKET",
-        "DINER",
-        "BAGELS",
-        "ESPRESSO",
-        "DELI",
+    bronze = solid("Storefront bronze", (0.095, 0.068, 0.044), 0.34, 0.68)
+    bulkhead = solid("Storefront granite", (0.14, 0.135, 0.13), 0.52)
+    awning_mats = [
+        solid("Awning " + str(i), c, 0.88, mode="knit")
+        for i, c in enumerate(
+            [
+                (0.032, 0.048, 0.092),
+                (0.035, 0.078, 0.052),
+                (0.185, 0.036, 0.034),
+                (0.036, 0.036, 0.040),
+                (0.115, 0.082, 0.054),
+                (0.062, 0.068, 0.078),
+            ]
+        )
+    ]
+    # Authentic Midtown 7th Ave / W 57th St corridor retail identities
+    tenants = [
+        "TRATTORIA",
+        "ESPRESSO BAR",
+        "PATISSERIE",
         "PHARMACY",
+        "GALLERY 57",
+        "FINE WINES",
+        "CARNEGIE BOOKS",
+        "BISTRO 57",
+        "OPTICAL",
+        "TAILOR",
         "BAKERY",
-        "NOODLES",
-        "HOTEL",
-        "GRILL",
-        "BOOKS",
-        "RECORDS",
-        "FLOWERS",
+        "FLORIST",
+        "DELI & MARKET",
+        "PARK CENTRAL",
+        "CLEANERS",
     ]
     for k in [-1, 1]:
-        for a, b in zip(S.CROSS, S.CROSS[1:]):
+        for b_idx, (a, b) in enumerate(zip(S.CROSS, S.CROSS[1:])):
             if (
                 (k == -1 and a == 211)
                 or (k == 1 and 1010 <= a < 1170)
@@ -485,76 +501,128 @@ def shops():
             ):
                 continue
             x = S.mid(a) + k * 13.19
-            start = a + (15 if a == 211 else 10)
-            stop = b - (15 if b == 211 else 10)
-            n = R.randint(4, 6)
-            width = (stop - start) / n
+            start_y = a + (15 if a == 211 else 10)
+            stop_y = b - (15 if b == 211 else 10)
+            n = R.randint(4, 5)
+            width = (stop_y - start_y) / n
+            # Map Y along 7th Ave to realistic NYC street numbers (881/888 near W 57th St y~287)
+            base_num = 880 + int(round((287 - a) / 80.0)) * 20
+            if k == -1:
+                base_num = base_num | 1  # Odd numbers on west side of 7th Ave
+            else:
+                base_num = base_num & ~1  # Even numbers on east side of 7th Ave
             for i in range(n):
-                y = start + (i + 0.5) * width
-                color = choice([S.red, W.black, S.green, S.navy, W.steel, W.iron])
-                g.box(W.black, x + k * 0.52, y, 17.55, 1, width, 5.38)
-                g.box(color, x - k * 0.51, y, 19.09, 1.13, width - 0.032, 0.891)
-                g.box(S.warm, x - k * 0.99, y, 18.632, 0.054, width - 0.261, 0.047)
-                for j in range(8):
-                    cy = y + width * ((j + 0.5) / 8 - 0.5)
+                y = start_y + (i + 0.5) * width
+                addr = str(max(700, base_num - i * 2))
+                aw_mat = awning_mats[(b_idx * 5 + i + (1 if k > 0 else 0)) % len(awning_mats)]
+                tenant = tenants[(b_idx * 7 + i * 3 + (2 if k > 0 else 0)) % len(tenants)]
+                # Ground-floor dark masonry surround & granite bulkhead kick-wall
+                g.box(W.black, x + k * 0.56, y, 17.55, 1.0, width, 5.38)
+                g.box(bulkhead, x - k * 0.08, y, 15.26, 0.24, width - 0.08, 0.66)
+                # Bronze storefront fascia cornice & upper transom bar
+                g.box(bronze, x - k * 0.16, y, 18.62, 0.28, width, 0.42)
+                g.box(bronze, x - k * 0.14, y, 17.78, 0.16, width - 0.04, 0.085)
+                # Recessed entrance vestibule + double bronze-framed glass doors on one side
+                door_y = y - width * 0.30
+                g.box(W.black, x + k * 0.28, door_y, 16.58, 0.56, 1.62, 3.30)
+                g.box(choice(lights), x + k * 0.46, door_y, 16.58, 0.08, 1.44, 3.00)
+                for ds in (-0.36, 0.36):
+                    g.box(bronze, x + k * 0.18, door_y + ds, 16.18, 0.05, 0.06, 2.38)
+                    g.box(W.glass, x + k * 0.18, door_y + ds, 16.22, 0.02, 0.64, 2.15)
+                    g.rod(
+                        S.metal,
+                        (x + k * 0.12, door_y + ds * 0.22, 15.95),
+                        (x + k * 0.12, door_y + ds * 0.22, 16.42),
+                        0.012,
+                        6,
+                    )
+                # Display windows: softly lit recessed interior + physical glass + bronze mullions
+                n_panes = 5
+                disp_start = door_y + 0.92
+                disp_len = max(1.8, (y + width * 0.48) - disp_start)
+                pane_w = disp_len / n_panes
+                for j in range(n_panes):
+                    cy = disp_start + (j + 0.5) * pane_w
+                    # Recessed warm/cool interior backing
+                    g.box(choice(lights), x + k * 0.18, cy, 16.92, 0.10, pane_w - 0.08, 2.68)
+                    # Interior display shelf / merchandise silhouette
                     g.box(
-                        choice(lights),
-                        x - k * 0.011,
+                        choice([W.wood, W.black, bulkhead]),
+                        x + k * 0.06,
                         cy,
-                        16.91,
-                        0.127,
-                        width / 8 - 0.071,
-                        3.08,
+                        15.92,
+                        0.20,
+                        pane_w - 0.16,
+                        0.38,
                     )
-                    g.box(
-                        W.steel,
-                        x - k * 0.109,
-                        cy - width / 16,
-                        16.93,
-                        0.127,
-                        0.067,
-                        3.39,
-                    )
-                    for h in range(2):
-                        g.box(
-                            choice([W.glass2, W.glass, W.wood, W.black]),
-                            x - 0.101 * k,
-                            cy,
-                            15.77 + 0.86 * h,
-                            0.049,
-                            width / 8 - 0.115,
-                            U(0.31, 0.709),
-                        )
-                g.box(W.steel, x - k * 0.14, y, 18.178, 0.151, width, 0.075)
-                g.box(S.metal, x - k * 0.149, y, 16.393, 0.149, width, 0.052)
+                    # Exterior reflective storefront glazing
+                    g.box(W.glass, x - k * 0.06, cy, 16.94, 0.03, pane_w - 0.05, 2.72)
+                    # Vertical bronze storefront mullion
+                    g.box(bronze, x - k * 0.11, cy - pane_w * 0.5, 16.94, 0.12, 0.065, 3.36)
+                # Sloped matte canvas storefront awning with front valance (not a thick block)
+                ay0, ay1 = y - width * 0.47, y + width * 0.47
+                ax_back, ax_front = x - k * 0.14, x - k * 1.18
+                g.face(
+                    aw_mat,
+                    (ax_back, ay0, 18.88),
+                    (ax_back, ay1, 18.88),
+                    (ax_front, ay1, 18.28),
+                    (ax_front, ay0, 18.28),
+                )
+                g.face(
+                    aw_mat,
+                    (ax_front, ay0, 18.28),
+                    (ax_front, ay1, 18.28),
+                    (ax_front, ay1, 18.02),
+                    (ax_front, ay0, 18.02),
+                )
+                # Warm under-awning lintel downlight strip
+                g.box(S.warm, x - k * 0.62, y, 18.42, 0.04, width * 0.82, 0.035)
+                # Real 7th Ave street address plaque above entrance + clean tenant fascia lettering
+                g.box(bronze, x - k * 0.24, door_y, 18.12, 0.06, 0.72, 0.30)
+                S.text(
+                    addr,
+                    x - k * 0.30,
+                    door_y,
+                    18.12,
+                    0.18,
+                    S.warm,
+                    -k * pi / 2,
+                )
                 if i % 2 == 0:
                     S.text(
-                        choice(names),
-                        x - 1.11 * k,
+                        tenant,
+                        x - k * 1.21,
                         y,
-                        19.09,
-                        0.815,
-                        choice([S.warm, S.led]),
+                        18.15,
+                        0.26,
+                        S.led,
                         -k * pi / 2,
                     )
-                    g.box(
-                        color,
-                        x - k * 1.521,
-                        y + width * 0.428,
-                        18.156,
-                        1.22,
-                        0.187,
-                        1.19,
-                    )
-                    S.text(
-                        choice(["24h", "OPEN", "ATM", "NY"]),
-                        x - k * 1.521,
-                        y + width * 0.428 - 0.113,
-                        18.169,
-                        0.307,
-                        S.led,
-                    )
-    g.done("Window displays, lintels and awnings")
+    # Classic NYC cedar-stave rooftop water towers & brick mechanical bulkheads on 7th Ave towers
+    cedar = solid("NYC water tower cedar", (0.21, 0.145, 0.098), 0.86, mode="wood")
+    tank_roof = solid("Water tower cap", (0.11, 0.115, 0.12), 0.56, 0.45)
+    for tx, ty, tz in [
+        (298.5, 342.0, 39.1),
+        (312.0, 316.0, 39.1),
+        (298.0, 268.0, 75.6),
+        (296.0, 240.0, 80.5),
+        (242.0, 342.0, 71.2),
+        (245.0, 316.0, 73.2),
+    ]:
+        # Concrete/brick mechanical penthouse bulkhead beside tank
+        g.box(bulkhead, tx + 4.8, ty - 2.4, tz + 2.2, 6.2, 5.4, 4.4)
+        # 4 steel trestle legs + cross-bracing platform
+        for lx in (-1.35, 1.35):
+            for ly in (-1.35, 1.35):
+                g.rod(W.steel, (tx + lx, ty + ly, tz), (tx + lx * 0.85, ty + ly * 0.85, tz + 3.8), 0.11, 6)
+        g.box(W.steel, tx, ty, tz + 3.85, 3.6, 3.6, 0.24)
+        # Cedar stave barrel + steel hoops + conical roof
+        g.rod(cedar, (tx, ty, tz + 3.95), (tx, ty, tz + 8.35), 1.85, 18)
+        for hz in (4.5, 5.4, 6.4, 7.5):
+            g.rod(W.iron, (tx, ty, tz + hz), (tx, ty, tz + hz + 0.08), 1.89, 18)
+        g.rod(tank_roof, (tx, ty, tz + 8.35), (tx, ty, tz + 9.95), 2.02, 18, 0.08)
+    g.done("Midtown storefronts, addresses & rooftop water towers")
 
 
 def screen(label, c1, c2, w, h, p, angle, design):
