@@ -33,17 +33,36 @@ def vane_material():
     c = n.mix(shade, (0.011, 0.0056, 0.0032, 1), (0.102, 0.058, 0.031, 1))
     c = n.mix(rim, c, (0.143, 0.086, 0.045, 1))
     shaft = n.mix(f, (0.28, 0.181, 0.095, 1), (0.049, 0.028, 0.015, 1))
-    surface = n.n(
+    vane_nrm = n.bump(n.m("ADD", ribs, ridge), 0.00059, 0.57)
+    bsdf = n.n(
         "ShaderNodeBsdfPrincipled",
         {
             "Base Color": n.mix(ridge, c, shaft),
-            "Normal": n.bump(n.m("ADD", ribs, ridge), 0.00059, 0.57),
-            "Roughness": n.rng(ribs, 0, 1, 0.62, 0.34),
-            "Sheen Weight": 0.12,
-            "Sheen Tint": (0.24, 0.155, 0.087, 1),
-            "Specular IOR Level": 0.28,
+            "Normal": vane_nrm,
+            "Roughness": n.rng(ribs, 0, 1, 0.58, 0.30),
+            "Anisotropic": 0.42,
+            "Anisotropic Rotation": 0.22,
+            "Sheen Weight": 0.28,
+            "Sheen Roughness": 0.45,
+            "Sheen Tint": (0.28, 0.18, 0.10, 1),
+            "Coat Weight": 0.14,
+            "Coat Roughness": 0.26,
+            "Specular IOR Level": 0.32,
         },
     )
+    translucent = n.n(
+        "ShaderNodeBsdfTranslucent",
+        {
+            "Color": n.mix(rim, (0.09, 0.045, 0.02, 1), (0.34, 0.19, 0.09, 1)),
+            "Normal": vane_nrm,
+        },
+    )
+    trans_fac = n.m(
+        "MULTIPLY",
+        n.m("SUBTRACT", 1.0, ridge),
+        n.rng(a, 0.18, 0.95, 0.05, 0.22, True),
+    )
+    surface = n.n("ShaderNodeMixShader", {0: trans_fac, 1: bsdf, 2: translucent})
     n.n("ShaderNodeOutputMaterial", {"Surface": surface})
     return m
 
