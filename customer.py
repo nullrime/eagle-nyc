@@ -217,20 +217,21 @@ def reaction(body, xyz):
     )
     brow = np.exp(-(((mid - 0.034) / 0.025) ** 2) - ((z - 1.732) / 0.017) ** 2) * cheek
     jaw = (
-        smooth(1.644, 1.629, z)
+        smooth(1.637, 1.619, z)
         * smooth(1.55, 1.60, z)
-        * smooth(0.069, 0.016, np.abs(x - 0.003))
+        * smooth(0.069, 0.018, np.abs(x - 0.003))
         * cheek
     )
+    # Softened aperture falloff below the upper-lip seam so no scan tab dips into the mouth.
     aperture = (
-        np.exp(-(((x - 0.003) / 0.019) ** 2) - ((z - 1.636) / 0.007) ** 2) * cheek
+        np.exp(-(((x - 0.003) / 0.022) ** 2) - ((z - 1.632) / 0.010) ** 2) * cheek
     )
     body.shape_key_add(name="Rest")
     key = body.shape_key_add(name="Notice the eagle")
     altered = xyz.copy()
     altered[:, 2] += 0.006 * brow - 0.009 * corners - 0.011 * jaw
     altered[:, 0] -= 0.004 * corners * np.sign(x - 0.011)
-    altered[:, 1] += 0.004 * aperture + 0.002 * jaw
+    altered[:, 1] += 0.0032 * aperture + 0.002 * jaw
     key.data.foreach_set("co", altered.ravel())
     animate(
         key,
