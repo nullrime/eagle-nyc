@@ -6,11 +6,13 @@ A 20-second eagle’s-eye shot made in Blender Cycles. Start just inside Central
 
 The video uses 120 low-resolution test frames from the Blender animatic. Noise reduction and a 24 fps compatibility export help with playback. Each source frame repeats four times. Production renders use 600 distinct frames.
 
-[![Six test frames, from the helicopter to the climb over Seventh Avenue](preview.jpg)](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/preview.mp4)
+[![Six test frames, from the helicopter to the pickup on Seventh Avenue](preview.jpg)](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/preview.mp4)
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) and [NYC Open Data](https://data.cityofnewyork.us/d/5zhs-2jue). The footprint and elevation data anchor the buildings. The facades, signs, people, helicopter, wet pavement and weather are modeled interpretations. See [data and limitations](DATA.md).
 
 ## The pickup
+
+![The close pass on Seventh Avenue](pickup.gif)
 
 The customer turns his head toward the approaching eagle, then recoils from the waist as the meal leaves his hand. The character study below uses the same camera and lighting for both models. The updated model is on the right.
 
