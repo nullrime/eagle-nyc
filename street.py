@@ -306,11 +306,16 @@ def paving():
                 )
                 # Hood visor above each lens
                 g.box(yellow, x - s * 5, cy - 0.26, lz + 0.135, 0.30, 0.16, 0.028)
-            # Street name blades (NYC green + white reflective lettering)
-            g.box(sign, x, cy - 0.125, 18.42, 2.24, 0.075, 0.455)
-            text("W " + str(59 - i) + " St", x, cy - 0.185, 18.42, 0.372, led)
-            g.box(sign, x - s * 0.13, cy, 18.91, 0.075, 1.96, 0.417)
-            text("7 Av", x - s * 0.188, cy, 18.91, 0.37, led, -s * pi / 2)
+            # NYC DOT D3-1 extruded street-name blades (9" = 0.23 m tall, slim 24 mm profile)
+            g.rod(metal, (x, cy, 18.30), (x, cy, 18.92), 0.102, 10)
+            # Cross-street blade (W 59 St .. W 55 St), offset cleanly off the mast pole
+            g.box(metal, x, cy - 0.115, 18.44, 1.24, 0.030, 0.255)
+            g.box(sign, x, cy - 0.118, 18.44, 1.20, 0.026, 0.230)
+            text("W " + str(59 - i) + " St", x, cy - 0.136, 18.44, 0.170, led)
+            # Avenue blade (7 Av) mounted above with clear vertical separation (no overlap)
+            g.box(metal, x - s * 0.115, cy, 18.78, 0.030, 0.96, 0.255)
+            g.box(sign, x - s * 0.118, cy, 18.78, 0.026, 0.92, 0.230)
+            text("7 Av", x - s * 0.136, cy, 18.78, 0.170, led, -s * pi / 2)
             # Pedestrian Walk/Don't Walk countdown housing
             g.box(yellow, x, cy, 17.42, 0.45, 0.43, 0.58)
             g.box(W.black, x, cy - 0.22, 17.42, 0.39, 0.06, 0.48)
