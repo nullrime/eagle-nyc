@@ -35,70 +35,69 @@ def illuminate():
 
 def pedestrian(style, walking=False):
     g = Batch()
-    coat = [
-        W.black,
-        W.iron,
-        S.green,
-        W.roof,
-        S.navy,
-        W.steel,
-        W.black,
-        S.red,
-        W.wood,
-        W.concrete,
-        S.yellow,
-        S.green,
-    ][style % 12]
-    scarf = choice([W.paint, W.black, W.red, S.navy, W.wood])
-    hair = choice([W.wood, W.black, W.iron, W.roof])
+    coat = coat_mats[style % len(coat_mats)]
+    scarf = choice(scarf_mats)
+    hair = choice(hair_mats)
     skin = choice(tones)
-    trousers = choice([W.black, W.roof, W.steel, S.navy])
+    trousers = choice(trouser_mats)
     hip = U(0.79, 0.92)
     girth = (0.86, 1, 0.92, 1.08, 0.96)[style % 5]
-    lean = 0.021 * sin(style * 2.7)
+    # Natural contrapposto weight shift & slight head turn/tilt for standing figures
+    contrapposto = 0.0 if walking else (0.028 if style % 2 else -0.026) * (0.75 + 0.25 * sin(style * 1.9))
+    lean = 0.021 * sin(style * 2.7) - contrapposto * 0.35
+    head_dx = 0.0 if walking else (0.022 if style == 9 else 0.014 * sin(style * 2.1))
+    head_dy = 0.0 if walking else (-0.014 if style == 9 else -0.008 * cos(style * 1.7))
+    head_dz = 0.0 if walking else (0.010 if style == 9 else 0.004 * sin(style * 1.3))
+    hx = lean * 0.5 + head_dx
+    # Coat torso with subtle flared hem, waist cinch, and tailored shoulder slope
     body(
         g,
         coat,
         [
-            (h, rx * girth, ry, x + lean * (h - 0.93), y)
+            (h, rx * girth, ry, x + contrapposto * max(0.0, 1.0 - abs(h - hip) / 0.45) + lean * (h - 0.93), y)
             for h, rx, ry, x, y in [
-                (hip - 0.065, 0.166, 0.095, 0, 0),
-                (hip - 0.05, 0.195, 0.126, 0, 0),
-                (0.94, 0.182, 0.128, 0, 0.002),
-                (1.095, 0.158, 0.115, 0, 0.004),
+                (hip - 0.115, 0.192, 0.128, 0, 0.006),
+                (hip - 0.055, 0.198, 0.130, 0, 0.002),
+                (0.94, 0.180, 0.126, 0, 0.002),
+                (1.095, 0.156, 0.114, 0, 0.004),
                 (1.245, 0.181, 0.126, 0, -0.013),
-                (1.35, 0.203, 0.13, 0, -0.017),
-                (1.404, 0.198, 0.115, 0, -0.017),
-                (1.44, 0.162, 0.09, 0, -0.021),
-                (1.475, 0.081, 0.072, 0, -0.022),
+                (1.35, 0.203, 0.130, 0, -0.017),
+                (1.404, 0.196, 0.114, 0, -0.017),
+                (1.44, 0.158, 0.092, 0, -0.021),
+                (1.475, 0.088, 0.078, 0, -0.022),
             ]
         ],
         18,
-        0.014,
+        0.016,
     )
+    # Soft turned-up coat collar / lapel fold around neck
+    orb(g, coat, (lean * 0.5, -0.016, 1.462), (0.118 * girth, 0.104, 0.042), 14)
     tube(
         g,
         skin,
-        [(lean * 0.5, -0.017, 1.423), (lean * 0.5, -0.042, 1.56)],
-        [0.065, 0.054],
+        [(lean * 0.5, -0.017, 1.423), (hx, -0.042 + head_dy, 1.56 + head_dz)],
+        [0.062, 0.052],
     )
-    orb(g, skin, (lean * 0.5, -0.048, 1.596), (0.079, 0.097, 0.113), 14)
-    orb(g, skin, (lean * 0.5, -0.074, 1.551), (0.058, 0.071, 0.071), 12)
-    orb(g, hair, (lean * 0.5, -0.019, 1.642), (0.085, 0.102, 0.091), 14)
-    orb(g, skin, (lean * 0.5, -0.145, 1.579), (0.014, 0.017, 0.017), 8)
+    orb(g, skin, (hx, -0.048 + head_dy, 1.596 + head_dz), (0.078, 0.096, 0.112), 14)
+    orb(g, skin, (hx, -0.074 + head_dy, 1.551 + head_dz), (0.056, 0.070, 0.070), 12)
+    orb(g, hair, (hx, -0.016 + head_dy, 1.644 + head_dz), (0.086, 0.104, 0.092), 14)
+    orb(g, skin, (hx + head_dx * 0.35, -0.144 + head_dy, 1.579 + head_dz), (0.013, 0.016, 0.016), 8)
     for k in (-1, 1):
-        orb(g, hair, (lean * 0.5 + k * 0.033, -0.139, 1.604), (0.014, 0.005, 0.005), 8)
+        orb(g, hair, (hx + k * 0.032, -0.138 + head_dy, 1.604 + head_dz), (0.014, 0.005, 0.005), 8)
     if style % 3:
-        orb(g, scarf, (lean * 0.5, -0.032, 1.685), (0.092, 0.114, 0.066), 14)
-        orb(g, scarf, (lean * 0.5, -0.028, 1.46), (0.112, 0.108, 0.043), 14)
+        orb(g, scarf, (hx, -0.032 + head_dy, 1.685 + head_dz), (0.092, 0.114, 0.066), 14)
+        orb(g, scarf, (lean * 0.5, -0.028, 1.462), (0.116, 0.110, 0.046), 14)
     else:
-        orb(g, hair, (lean * 0.5, 0.037, 1.541), (0.091, 0.059, 0.127))
+        # Layered hair fall behind shoulders (softer silhouette for style 9 by BACH poster)
+        orb(g, hair, (hx, 0.038 + head_dy, 1.545 + head_dz), (0.094, 0.062, 0.128), 14)
+        orb(g, hair, (hx - 0.022, 0.055 + head_dy, 1.468 + head_dz), (0.072, 0.052, 0.088), 12)
+        orb(g, scarf, (lean * 0.5, -0.024, 1.468), (0.108, 0.102, 0.036), 14)
     tube(
         g,
         W.steel,
         [
-            (0, -0.128, hip),
-            (0.005, -0.111, 1.11),
+            (contrapposto * 0.4, -0.128, hip),
+            (0.005 + contrapposto * 0.25, -0.111, 1.11),
             (lean * 0.5, -0.149, 1.34),
             (lean * 0.5, -0.126, 1.431),
         ],
@@ -106,20 +105,33 @@ def pedestrian(style, walking=False):
         5,
     )
     if style % 2:
-        orb(g, W.black, (0, 0.155, 1.17), (0.174, 0.121, 0.254))
+        # Matte woven canvas backpack: main compartment, front zip pocket, top loop & webbing straps
+        px = contrapposto * 0.25
+        orb(g, pack_mat, (px, 0.152, 1.175), (0.162, 0.108, 0.238), 16)
+        orb(g, pack_mat, (px, 0.232, 1.075), (0.128, 0.058, 0.118), 14)
+        g.box(W.steel, px, 0.268, 1.148, 0.175, 0.012, 0.010)
+        g.box(W.steel, px, 0.228, 1.318, 0.195, 0.014, 0.010)
+        tube(
+            g,
+            strap_mat,
+            [(px - 0.042, 0.145, 1.395), (px, 0.155, 1.445), (px + 0.042, 0.145, 1.395)],
+            [0.011, 0.012, 0.011],
+            6,
+        )
         for k in (-1, 1):
             tube(
                 g,
-                W.black,
+                strap_mat,
                 [
-                    (0.122 * k, -0.108, 1.15),
-                    (0.137 * k, -0.111, 1.41),
-                    (0.135 * k, 0.01, 1.46),
-                    (0.127 * k, 0.135, 1.26),
+                    (px + 0.118 * k, -0.106, 1.14),
+                    (px + 0.138 * k, -0.112, 1.39),
+                    (px + 0.134 * k, 0.012, 1.452),
+                    (px + 0.124 * k, 0.142, 1.26),
                 ],
-                [0.024] * 4,
-                6,
+                [0.022, 0.024, 0.024, 0.020],
+                8,
             )
+            g.box(W.steel, px + 0.126 * k, -0.112, 1.18, 0.036, 0.018, 0.024)
     if style % 7 == 0:
         g.rod(W.steel, (0.234, -0.125, 1.05), (0.234, -0.125, 2.1), 0.012)
         for i in range(12):
@@ -209,9 +221,9 @@ def pedestrian(style, walking=False):
 
 
 def crowd():
-    global tones
+    global tones, coat_mats, scarf_mats, hair_mats, trouser_mats, pack_mat, strap_mat
     tones = [
-        solid("Portrait " + str(i), c, 0.53)
+        solid("Portrait " + str(i), c, 0.58, mode="skin")
         for i, c in enumerate(
             [
                 (0.484, 0.192, 0.086),
@@ -221,6 +233,61 @@ def crowd():
             ]
         )
     ]
+    coat_mats = [
+        solid("Crowd coat " + str(i), c, r, mode="knit")
+        for i, (c, r) in enumerate(
+            [
+                ((0.028, 0.030, 0.036), 0.86),
+                ((0.082, 0.088, 0.098), 0.84),
+                ((0.048, 0.086, 0.062), 0.85),
+                ((0.095, 0.074, 0.058), 0.87),
+                ((0.032, 0.052, 0.094), 0.85),
+                ((0.145, 0.152, 0.165), 0.84),
+                ((0.024, 0.024, 0.028), 0.88),
+                ((0.195, 0.042, 0.038), 0.83),
+                ((0.152, 0.104, 0.062), 0.86),
+                ((0.265, 0.232, 0.192), 0.87),
+                ((0.245, 0.175, 0.058), 0.84),
+                ((0.044, 0.078, 0.076), 0.86),
+            ]
+        )
+    ]
+    scarf_mats = [
+        solid("Crowd knit " + str(i), c, 0.89, mode="knit")
+        for i, c in enumerate(
+            [
+                (0.46, 0.43, 0.39),
+                (0.034, 0.036, 0.042),
+                (0.24, 0.048, 0.044),
+                (0.042, 0.068, 0.118),
+                (0.18, 0.125, 0.078),
+            ]
+        )
+    ]
+    hair_mats = [
+        solid("Crowd hair " + str(i), c, 0.72)
+        for i, c in enumerate(
+            [
+                (0.092, 0.054, 0.030),
+                (0.022, 0.020, 0.020),
+                (0.052, 0.042, 0.036),
+                (0.145, 0.088, 0.048),
+            ]
+        )
+    ]
+    trouser_mats = [
+        solid("Crowd wool " + str(i), c, 0.87, mode="knit")
+        for i, c in enumerate(
+            [
+                (0.026, 0.028, 0.034),
+                (0.068, 0.064, 0.060),
+                (0.082, 0.098, 0.126),
+                (0.032, 0.048, 0.082),
+            ]
+        )
+    ]
+    pack_mat = solid("Canvas pack", (0.032, 0.036, 0.044), 0.88, mode="knit")
+    strap_mat = solid("Pack webbing", (0.018, 0.020, 0.024), 0.86, mode="knit")
     models = [pedestrian(i) for i in range(24)]
     pos = []
     rot = []
