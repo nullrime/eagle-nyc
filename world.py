@@ -6,7 +6,7 @@ import numpy as np
 from mathutils import Vector, Matrix
 from vendor.bl import mesh, obj, material, NT
 from timing import physical
-from flight import pose, FPS, focus, FOOD, wing_motion
+from flight import pose, FPS, FOOD, wing_motion
 
 rng = random.Random(274)
 U = rng.uniform
@@ -447,13 +447,14 @@ def eagle(sc):
     cam = obj(bpy.data.cameras.new("Eagle eye"))
     sc.camera = cam
     cam.rotation_mode = "QUATERNION"
-    cam.data.lens = 17.8
-    cam.data.sensor_width = 36
+    cam.data.lens = 24.0
+    cam.data.sensor_width = 36.0
     cam.data.clip_start = 0.018
     cam.data.clip_end = 16000
     cam.data.dof.use_dof = True
-    cam.data.dof.focus_distance = 74
-    cam.data.dof.aperture_fstop = 7.1
+    cam.data.dof.focus_distance = 48.0
+    cam.data.dof.aperture_fstop = 4.0
+    cam.data.dof.aperture_blades = 9
     from plumage import wing as make_wing
 
     bill = solid("Keratin", (0.91, 0.42, 0.029), 0.34)
@@ -499,13 +500,20 @@ def eagle(sc):
         if prev is not None and q.dot(prev) < 0:
             q.negate()
         prev = q.copy()
-        # Rack focus from the avenue to the bun and back.
-        dist = max(0.48, float(np.linalg.norm(p - FOOD)))
-        f = focus(t)
-        cam.data.dof.focus_distance = 1 / ((1 - f) / 54 + f / min(1.7, dist))
+        # Physical f/4.0 DOF: hyperfocal on descent/climb, smooth diopter pull to the hot dog/tray across 455-484.
+        dist = max(0.45, float(np.linalg.norm(p - FOOD)))
+        if frame < 455:
+            pull = 0.0
+        elif frame <= 484:
+            u = (frame - 455) / 29.0
+            pull = u * u * u * (u * (6.0 * u - 15.0) + 10.0)
+        elif frame <= 518:
+            u = (frame - 484) / 34.0
+            pull = 1.0 - u * u * u * (u * (6.0 * u - 15.0) + 10.0)
+        else:
+            pull = 0.0
+        cam.data.dof.focus_distance = 1.0 / ((1.0 - pull) / 48.0 + pull / dist)
         cam.data.dof.keyframe_insert("focus_distance", frame=frame)
-        cam.data.dof.aperture_fstop = 8 - 3.8 * f
-        cam.data.dof.keyframe_insert("aperture_fstop", frame=frame)
         cam.location = p
         cam.rotation_quaternion = q
         cam.keyframe_insert("location", frame=frame)
