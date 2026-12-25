@@ -460,7 +460,13 @@ def shops():
         )
     ]
     bronze = solid("Storefront bronze", (0.095, 0.068, 0.044), 0.34, 0.68)
-    bulkhead = solid("Storefront granite", (0.14, 0.135, 0.13), 0.52)
+    bulkhead = solid("Storefront granite", (0.16, 0.155, 0.15), 0.52)
+    pier_mats = [
+        solid("Storefront limestone", (0.34, 0.30, 0.26), 0.78),
+        solid("Storefront sandstone", (0.28, 0.22, 0.17), 0.80),
+        solid("Storefront grey granite", (0.21, 0.205, 0.20), 0.58),
+        solid("Storefront precast", (0.27, 0.265, 0.255), 0.74),
+    ]
     awning_mats = [
         solid("Awning " + str(i), c, 0.88, mode="knit")
         for i, c in enumerate(
@@ -516,12 +522,17 @@ def shops():
                 addr = str(max(700, base_num - i * 2))
                 aw_mat = awning_mats[(b_idx * 5 + i + (1 if k > 0 else 0)) % len(awning_mats)]
                 tenant = tenants[(b_idx * 7 + i * 3 + (2 if k > 0 else 0)) % len(tenants)]
-                # Ground-floor dark masonry surround & granite bulkhead kick-wall
-                g.box(W.black, x + k * 0.56, y, 17.55, 1.0, width, 5.38)
-                g.box(bulkhead, x - k * 0.08, y, 15.26, 0.24, width - 0.08, 0.66)
+                pier_mat = pier_mats[(b_idx * 3 + i + (1 if k > 0 else 0)) % len(pier_mats)]
+                fascia_h = 18.55 + 0.18 * ((b_idx + i) % 3)
+                # Articulated per-tenant stone masonry surround, side piers & cornice (no continuous black bar)
+                g.box(pier_mat, x + k * 0.56, y, 17.45, 0.96, width - 0.04, 5.10)
+                for edge in (-0.48, 0.48):
+                    g.box(pier_mat, x - k * 0.10, y + width * edge, 17.40, 0.36, 0.52, 4.95)
+                g.box(pier_mat, x - k * 0.16, y, fascia_h + 0.62, 0.42, width, 0.34)
+                g.box(bulkhead, x - k * 0.08, y, 15.26, 0.24, width - 0.56, 0.66)
                 # Bronze storefront fascia cornice & upper transom bar
-                g.box(bronze, x - k * 0.16, y, 18.62, 0.28, width, 0.42)
-                g.box(bronze, x - k * 0.14, y, 17.78, 0.16, width - 0.04, 0.085)
+                g.box(bronze, x - k * 0.16, y, fascia_h, 0.28, width - 0.42, 0.38)
+                g.box(bronze, x - k * 0.14, y, 17.78, 0.16, width - 0.48, 0.085)
                 # Recessed entrance vestibule + double bronze-framed glass doors on one side
                 door_y = y - width * 0.30
                 g.box(W.black, x + k * 0.28, door_y, 16.58, 0.56, 1.62, 3.30)
@@ -559,23 +570,24 @@ def shops():
                     g.box(W.glass, x - k * 0.06, cy, 16.94, 0.03, pane_w - 0.05, 2.72)
                     # Vertical bronze storefront mullion
                     g.box(bronze, x - k * 0.11, cy - pane_w * 0.5, 16.94, 0.12, 0.065, 3.36)
-                # Sloped matte canvas storefront awning with front valance (not a thick block)
-                ay0, ay1 = y - width * 0.47, y + width * 0.47
-                ax_back, ax_front = x - k * 0.14, x - k * 1.18
-                g.face(
-                    aw_mat,
-                    (ax_back, ay0, 18.88),
-                    (ax_back, ay1, 18.88),
-                    (ax_front, ay1, 18.28),
-                    (ax_front, ay0, 18.28),
-                )
-                g.face(
-                    aw_mat,
-                    (ax_front, ay0, 18.28),
-                    (ax_front, ay1, 18.28),
-                    (ax_front, ay1, 18.02),
-                    (ax_front, ay0, 18.02),
-                )
+                # Varied sloped matte canvas awnings (with gaps between tenants so masonry piers read clearly)
+                if (b_idx + i) % 3 != 1:
+                    ay0, ay1 = y - width * 0.41, y + width * 0.41
+                    ax_back, ax_front = x - k * 0.14, x - k * 1.08
+                    g.face(
+                        aw_mat,
+                        (ax_back, ay0, fascia_h + 0.18),
+                        (ax_back, ay1, fascia_h + 0.18),
+                        (ax_front, ay1, fascia_h - 0.36),
+                        (ax_front, ay0, fascia_h - 0.36),
+                    )
+                    g.face(
+                        aw_mat,
+                        (ax_front, ay0, fascia_h - 0.36),
+                        (ax_front, ay1, fascia_h - 0.36),
+                        (ax_front, ay1, fascia_h - 0.60),
+                        (ax_front, ay0, fascia_h - 0.60),
+                    )
                 # Warm under-awning lintel downlight strip
                 g.box(S.warm, x - k * 0.62, y, 18.42, 0.04, width * 0.82, 0.035)
                 # Real 7th Ave street address plaque above entrance + clean tenant fascia lettering
