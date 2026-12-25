@@ -65,9 +65,10 @@ def wheels(rubber, alloy):
 def shell(paint, glass, rubber, alloy, lens, style):
     g = W.Batch()
     taxi = style == "Taxi"
-    tall = style == "Crossover"
-    axle = 1.38 if tall else 1.429
-    half = 2.305 if tall else 2.371
+    van = style == "Van"
+    tall = style in ("Crossover", "Van")
+    axle = 1.46 if van else (1.38 if tall else 1.429)
+    half = 2.46 if van else (2.305 if tall else 2.371)
 
     def line(m, pts, r):
         tube(g, m, pts, [r] * len(pts), 6)
@@ -84,53 +85,122 @@ def shell(paint, glass, rubber, alloy, lens, style):
             + 0.012 * cos(d * 3.1)
         )
         belt = 0.923 + 0.089 * tall - 0.035 * y - 0.079 * end**2
+        # Gentle downward hood taper ahead of the windshield base.
+        if y > 1.0:
+            hood = min(1.0, (y - 1.0) / max(0.25, half - 1.0))
+            belt -= 0.026 * hood * hood
+        # Subtle cowl step where the hood meets the windscreen.
+        belt += 0.018 * exp(-((y - 1.19) / 0.062) ** 2)
+        if not tall and y < -1.75:
+            # Horizontal decklid, then a crisp rear deck lip before the tail falls.
+            deck = 0.923 + 0.035 * 1.75
+            blend = min(1.0, (-1.75 - y) / 0.16)
+            target = deck - 0.079 * end**2
+            belt = belt * (1.0 - blend) + target * blend
+            belt += 0.020 * exp(-((y + 2.15) / 0.038) ** 2)
         return width, belt, hem
 
     stations = set(i * 0.1 for i in range(-20, 21))
     for sign in (-1, 1):
         stations.update(
-            sign * (half - d) for d in (0, 0.012, 0.04, 0.08, 0.14, 0.21, 0.29)
+            sign * (half - d) for d in (0.08, 0.14, 0.21, 0.29)
         )
         stations.update(sign * (axle + 0.39 * cos(pi * i / 24)) for i in range(25))
         stations.update(sign * axle + d for d in (-0.401, 0.401))
-    last = None
-    for y in sorted(stations):
+    stations.update((1.12, 1.16, 1.19, 1.22, 1.26))
+    if not tall:
+        stations.update((-2.10, -2.13, -2.15, -2.17, -2.20))
+    nose = 0.05
+
+    def section(y):
         w, h, b = profile(y)
+        # Shoulder crease high on the flank, rocker sill tucked under the doors.
         side = [
-            (w - 0.04, b),
-            (w - 0.01, b + 0.026),
-            (w, b + 0.05),
-            (w + 0.005, 0.54 * b + 0.46 * h),
-            (w, h - 0.083),
-            (w - 0.036, h - 0.033),
-            (w - 0.097, h - 0.005),
-            (w * 0.48, h + 0.025),
+            (w - 0.074, b - 0.006),
+            (w - 0.046, b + 0.016),
+            (w - 0.008, b + 0.052),
+            (w + 0.002, b + 0.155),
+            (w + 0.005, 0.50 * b + 0.50 * h),
+            (w - 0.012, h - 0.150),
+            (w + 0.004, h - 0.078),
+            (w - 0.028, h - 0.030),
+            (w - 0.100, h - 0.002),
+            (w * 0.46, h + 0.026),
         ]
-        ring = (
+        return (
             [(-x, y, z) for x, z in side]
-            + [(0, y, h + 0.033)]
+            + [(0, y, h + 0.034)]
             + [(x, y, z) for x, z in reversed(side)]
         )
+
+    def cap_rings(ring, y_edge, sign):
+        # Multi-ring nose/tail rounded in plan: outer flanks stay back at
+        # the end station while the centreline reaches +/- half. Height is
+        # kept so the bumper face does not collapse into a wedge.
+        rings = []
+        xmax = max(abs(x) for x, _, _ in ring) or 1.0
+        zmin = min(z for _, _, z in ring)
+        zmax = max(z for _, _, z in ring)
+        zmid = 0.5 * (zmin + zmax)
+        zspan = max(0.05, 0.5 * (zmax - zmin))
+        for s in (0.86, 0.72, 0.58, 0.44, 0.30, 0.18, 0.08):
+            out = []
+            for x, _, z in ring:
+                xx = x * s
+                lateral = min(1.0, abs(xx) / xmax)
+                # Slight vertical roll at the hood lip and chin only.
+                vertical = min(1.0, abs(z - zmid) / zspan)
+                forward = (1.0 - lateral ** 5.0) * (1.0 - 0.10 * vertical ** 2)
+                yy = y_edge + sign * nose * forward
+                out.append((xx, yy, z))
+            rings.append(out)
+        return rings
+
+    body = []
+    for y in sorted(stations):
+        if abs(y) <= half - nose + 1e-6:
+            body.append((y, section(y)))
+    # Exact nose/tail start stations.
+    if not any(abs(y + (half - nose)) < 1e-6 for y, _ in body):
+        body.append((-(half - nose), section(-(half - nose))))
+    if not any(abs(y - (half - nose)) < 1e-6 for y, _ in body):
+        body.append((half - nose, section(half - nose)))
+    body.sort(key=lambda item: item[0])
+
+    rear_edge = body[0][1]
+    front_edge = body[-1][1]
+    tail = cap_rings(rear_edge, -(half - nose), -1)
+    nose_rings = cap_rings(front_edge, half - nose, 1)
+    sequence = list(reversed(tail)) + [ring for _, ring in body] + nose_rings
+    last = None
+    for ring in sequence:
         if last:
             g.loft(paint, last, ring)
-        if abs(abs(y) - half) < 1e-5:
-            for a, c in zip(ring, ring[1:] + ring[:1]):
-                if y < 0:
-                    a, c = c, a
-                g.face(paint, a, c, (0, y, 0.49), (0, y, 0.49))
         last = ring
+    tip_front = sequence[-1]
+    tip_rear = sequence[0]
+    for a, c in zip(tip_front, tip_front[1:] + tip_front[:1]):
+        g.face(paint, a, c, (0, half, 0.49), (0, half, 0.49))
+    for a, c in zip(tip_rear, tip_rear[1:] + tip_rear[:1]):
+        g.face(paint, c, a, (0, -half, 0.49), (0, -half, 0.49))
     g.box(rubber, 0, 0, 0.434, 1.32, 4.43, 0.507)
 
     # Panorama glass, curved windscreens and inset roof. Rings go from
     # rear left around the perimeter, with a tighter radius at the roof.
-    foot = (-2.141 if tall else -1.827, 1.205)
-    top = (-1.895 if tall else -1.085, 0.408)
-    height = 1.68 if tall else 1.477
+    foot = (-2.38 if van else (-2.141 if tall else -1.827), 1.68 if van else 1.205)
+    top = (-2.32 if van else (-1.895 if tall else -1.085), 1.18 if van else 0.408)
+    height = 2.26 if van else (1.68 if tall else 1.477)
 
     def roof(u, extra=0, overhang=0):
-        w = 0.878 + 0.02 * tall - 0.194 * u + 0.032 * sin(pi * u) + overhang
-        back = foot[0] + (top[0] - foot[0]) * u
-        front = foot[1] + (top[1] - foot[1]) * u
+        # Compound outward curve: glass bows in width and along the car.
+        bow = sin(pi * max(0.0, min(1.0, u)))
+        w = (
+            0.935 - 0.065 * u + 0.016 * bow + overhang
+            if van
+            else 0.878 + 0.02 * tall - 0.194 * u + 0.046 * bow + overhang
+        )
+        back = foot[0] + (top[0] - foot[0]) * u - 0.055 * bow
+        front = foot[1] + (top[1] - foot[1]) * u + 0.048 * bow
         pts = []
         for k, d, y in [(-1, -1, back), (1, -1, back), (1, 1, front), (-1, 1, front)]:
             for j in range(6):
@@ -147,9 +217,13 @@ def shell(paint, glass, rubber, alloy, lens, style):
         (0, 0, paint, 0.016),
         (0.013, 0, alloy, 0.013),
         (0.04, 0, rubber, 0),
-        (0.36, 0, glass, 0),
-        (0.7, 0, glass, 0),
-        (0.938, 0, glass, 0),
+        (0.16, 0, glass, 0),
+        (0.30, 0, glass, 0),
+        (0.44, 0, glass, 0),
+        (0.58, 0, glass, 0),
+        (0.72, 0, glass, 0),
+        (0.84, 0, glass, 0),
+        (0.94, 0, glass, 0),
         (0.96, 0, rubber, 0),
         (0.966, 0, paint, 0.006),
         (1.0, 0, paint, 0),
@@ -160,11 +234,30 @@ def shell(paint, glass, rubber, alloy, lens, style):
         if last:
             # Paint the curved corners of the greenhouse as solid A/C pillars.
             for j in range(len(row)):
-                pillar = j in {1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 14, 15, 16, 20, 21, 22}
+                # Cargo van has solid painted rear/side cargo panels; only cab windscreen + front doors are glass.
+                if van:
+                    pillar = j < 13 or j in {14, 15, 16, 20, 21, 22}
+                else:
+                    pillar = j in {1, 2, 3, 4, 5, 7, 8, 9, 10, 11, 14, 15, 16, 20, 21, 22}
                 g.face(paint if pillar else m, last[j - 1], last[j], row[j], row[j - 1])
         last = row
+    # Crowned roof dome: two inset rings instead of a single tented apex.
+    crown = last
+    dome_y = -0.27
+    for scale, rise in ((0.68, 0.014), (0.36, 0.024), (0.12, 0.030)):
+        ring = [
+            (x * scale, dome_y + (y - dome_y) * scale, z + rise)
+            for x, y, z in crown
+        ]
+        g.loft(paint, last, ring)
+        last = ring
     for a, c in zip(last, last[1:] + last[:1]):
-        g.face(paint, a, c, (0, -0.27, height + 0.077), (0, -0.27, height + 0.077))
+        g.face(paint, a, c, (0, dome_y, height + 0.082), (0, dome_y, height + 0.082))
+    # Subtle shark-fin antenna at the rear centre of the roof.
+    fin_y = -1.52 if tall else -0.94
+    fin_z = height + 0.052
+    g.box(paint, 0, fin_y, fin_z + 0.028, 0.028, 0.17, 0.056)
+    g.box(W.black, 0, fin_y - 0.01, fin_z + 0.052, 0.016, 0.09, 0.018)
     for k in (-1, 1):
         for y in (-0.29, -1.23) if tall else (-0.29,):
             line(
@@ -317,6 +410,30 @@ def shell(paint, glass, rubber, alloy, lens, style):
     g.box(rubber, 0, -half - 0.018, 0.228, 1.44, 0.068, 0.088)
     for fx in (-0.42, -0.14, 0.14, 0.42):
         g.box(W.iron, fx, -half - 0.048, 0.218, 0.016, 0.036, 0.068)
+    # Dual recessed lower-bumper fog / intake pockets and a chin splitter.
+    for k in (-1, 1):
+        g.box(rubber, k * 0.52, half - 0.012, 0.30, 0.26, 0.055, 0.11)
+        g.box(W.black, k * 0.52, half + 0.006, 0.30, 0.20, 0.028, 0.078)
+        orb(g, S.led, (k * 0.52, half + 0.012, 0.305), (0.055, 0.012, 0.028), 10)
+    g.box(rubber, 0, half + 0.018, 0.205, 1.28, 0.07, 0.028)
+    g.box(W.black, 0, half + 0.034, 0.198, 1.16, 0.045, 0.016)
+    # Windshield wipers tucked along the cowl.
+    for k, span in ((-1, 0.46), (1, 0.40)):
+        line(
+            rubber,
+            [
+                (k * 0.08, 1.155, 0.905 + 0.085 * tall),
+                (k * span, 1.168, 0.918 + 0.085 * tall),
+                (k * (span + 0.16), 1.150, 0.928 + 0.085 * tall),
+            ],
+            0.008,
+        )
+    if van:
+        # Commercial cargo van rear double-door vertical seam, black step bumper, and roof ribs.
+        g.box(rubber, 0, -half - 0.012, 1.32, 0.022, 0.025, 1.56)
+        g.box(rubber, 0, -half - 0.065, 0.34, 1.78, 0.14, 0.09)
+        for rx in (-0.52, -0.26, 0.0, 0.26, 0.52):
+            g.box(paint, rx, -0.58, height + 0.068, 0.045, 3.15, 0.028)
     if taxi:
         # NYC TLC roof medallion light box (front + rear glowing medallion faces + slim housing)
         g.box(rubber, 0, -0.372, height + 0.076, 0.567, 0.684, 0.061)
@@ -345,6 +462,8 @@ def fleet():
         ("Sedan", (0.279, 0.32, 0.377)),
         ("Sedan", (0.036, 0.073, 0.127)),
         ("Crossover", (0.235, 0.017, 0.024)),
+        ("Van", (0.82, 0.83, 0.84)),
+        ("Van", (0.032, 0.052, 0.108)),
     ]
     cars = []
     for i, (style, color) in enumerate(colors):
