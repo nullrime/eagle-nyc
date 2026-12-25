@@ -184,13 +184,25 @@ def meal(tray_pivot):
             6,
         )
 
-    def rect(l, w, z):
-        return [(x * l, y * w, z) for x, y in [(-1, -1), (1, -1), (1, 1), (-1, 1)]]
+    def boat_ring(l, w, z, nx=6, ny=3):
+        pts = []
+        for i in range(nx):
+            pts.append(((-1 + 2 * i / nx) * l, -w, z))
+        for j in range(ny):
+            pts.append((l, (-1 + 2 * j / ny) * w, z))
+        for i in range(nx):
+            pts.append(((1 - 2 * i / nx) * l, w, z))
+        for j in range(ny):
+            pts.append((-l, (1 - 2 * j / ny) * w, z))
+        return pts
 
     finish(g, "Lunch • mustard and bun", food := node("Lunch pivot"))
-    g.loft(tray, rect(0.111, 0.046, -0.036), rect(0.126, 0.059, -0.014))
-    g.loft(W.red, rect(0.126, 0.059, -0.014), rect(0.128, 0.061, -0.009))
-    g.face(tray, *rect(0.111, 0.046, -0.036))
+    base_ring = boat_ring(0.111, 0.046, -0.036)
+    mid_ring = boat_ring(0.126, 0.059, -0.014)
+    lip_ring = boat_ring(0.128, 0.061, -0.009)
+    g.loft(tray, base_ring, mid_ring)
+    g.loft(W.red, mid_ring, lip_ring)
+    g.face(tray, *base_ring)
     # A few crumbs and a streak of mustard remain on the paper.
     for i in range(13):
         x = rnd.uniform(-0.088, 0.086)
@@ -204,7 +216,30 @@ def meal(tray_pivot):
             (0.008 - i * 0.0015, 0.003 - i * 0.0005, 0.0011),
             10,
         )
-    finish(g, "Deli paper", tray_pivot, False)
+    deli = finish(g, "Deli paper", tray_pivot, False)
+    # Procedural rim pinch/crumple shape key during snatch recoil (frames 481-484)
+    deli.shape_key_add(name="Basis", from_mix=False)
+    pinch = deli.shape_key_add(name="SnatchPinch", from_mix=False)
+    for v in pinch.data:
+        x, y, z = v.co.x, v.co.y, v.co.z
+        if z <= -0.0345:
+            continue
+        rim = min(1.0, max(0.0, (z + 0.036) / 0.027)) ** 1.35
+        # Fingertip pinch near center of long walls + asymmetric corner buckle
+        center_focus = exp(-((x / 0.065) ** 2))
+        y_inward = -y * (0.19 * center_focus + 0.04) * rim
+        corner_flare = 0.0055 * (1.0 - center_focus) * rim * (1 if y >= 0 else -1)
+        crease_z = (
+            -0.0042 * center_focus
+            + 0.0032 * sin(x * 42.0 + (0.7 if y >= 0 else -0.4))
+        ) * rim
+        x_tuck = -x * 0.025 * (1.0 - center_focus) * rim
+        v.co.x = x + x_tuck
+        v.co.y = y + y_inward + corner_flare
+        v.co.z = z + crease_z
+    for frame, val in ((479, 0.0), (481, 0.38), (484, 1.0), (495, 0.78)):
+        pinch.value = val
+        pinch.keyframe_insert("value", frame=frame)
     return food
 
 
