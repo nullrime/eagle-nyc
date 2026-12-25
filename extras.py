@@ -448,6 +448,39 @@ def flyby():
     )
 
 
+def _avenue_wall_edges():
+    """Ground-level building footprint edges, used to seat storefronts on the real wall plane."""
+    import blocks
+
+    edges = []
+    for bid, year, rings, base, top, surface in blocks.load():
+        if base > 16:
+            continue
+        ring = rings[0]
+        for i, (x2, y2) in enumerate(ring):
+            x1, y1 = ring[i - 1]
+            if min(y1, y2) > 1430 or max(y1, y2) < 30:
+                continue
+            edges.append((x1, y1, x2, y2))
+    return edges
+
+
+def _wall_x_at(edges, y, k):
+    """World X of the street-facing building wall on side k (-1 west, +1 east) at avenue Y."""
+    ave = S.mid(y)
+    best = None
+    for x1, y1, x2, y2 in edges:
+        if (y1 > y) != (y2 > y):
+            xi = x1 + (x2 - x1) * (y - y1) / (y2 - y1)
+            d = (ave - xi) if k == -1 else (xi - ave)
+            # Ignore the roadway itself and anything set back behind the block interior.
+            if 6.0 < d < 27.0 and (best is None or d < best):
+                best = d
+    if best is None:
+        return None
+    return ave - best if k == -1 else ave + best
+
+
 def shops():
     g = Batch()
     lights = [
@@ -500,6 +533,12 @@ def shops():
         "PARK CENTRAL",
         "CLEANERS",
     ]
+    wall_edges = _avenue_wall_edges()
+    # Storefront depth budget relative to the building wall plane:
+    # rear faces embed ~0.42 m inside the wall, the front-most trim sits ~0.25 m proud.
+    proud, embed = 0.25, 0.42
+    d_front, d_rear = -0.37, 1.04  # old street-most trim / old surround rear, relative to x
+    depth_scale = (proud + embed) / (d_rear - d_front)
     for k in [-1, 1]:
         for b_idx, (a, b) in enumerate(zip(S.CROSS, S.CROSS[1:])):
             if (
@@ -508,7 +547,6 @@ def shops():
                 or (k == -1 and 1170 <= a < 1330)
             ):
                 continue
-            x = S.mid(a) + k * 13.19
             start_y = a + (15 if a == 211 else 10)
             stop_y = b - (15 if b == 211 else 10)
             n = R.randint(4, 5)
@@ -526,26 +564,82 @@ def shops():
                 tenant = tenants[(b_idx * 7 + i * 3 + (2 if k > 0 else 0)) % len(tenants)]
                 pier_mat = pier_mats[(b_idx * 3 + i + (1 if k > 0 else 0)) % len(pier_mats)]
                 fascia_h = 18.55 + 0.18 * ((b_idx + i) % 3)
+                # Seat this bay on the actual building wall at its Y span.
+                samples = []
+                for fy in (-0.42, -0.21, 0.0, 0.21, 0.42):
+                    wx = _wall_x_at(wall_edges, y + fy * width, k)
+                    if wx is not None:
+                        samples.append(wx)
+                if not samples:
+                    for dy in range(2, 28, 2):
+                        for yy in (y - dy, y + dy):
+                            if not (start_y - 8 <= yy <= stop_y + 8):
+                                continue
+                            wx = _wall_x_at(wall_edges, yy, k)
+                            if wx is not None:
+                                samples.append(wx)
+                        if samples:
+                            break
+                if samples:
+                    samples.sort()
+                    wall_x = samples[len(samples) // 2]
+                else:
+                    # No mapped footprint on this stretch: use the nominal building line.
+                    wall_x = S.mid(y) + k * 15.24
+
+                def q_of(d):
+                    return -proud + (d - d_front) * depth_scale
+
+                def wall_at(yy, fallback=wall_x):
+                    wx = _wall_x_at(wall_edges, yy, k)
+                    return fallback if wx is None else wx
+
+                def px(d, yy=None, fallback=wall_x):
+                    if yy is None:
+                        yy = y
+                    return wall_at(yy, fallback) + k * q_of(d)
+
+                def wall_box(m, d, yy, z, w, length, h):
+                    """Axis-depth storefront piece whose street/rear faces follow the local wall plane."""
+                    qs, qr = q_of(d - w / 2), q_of(d + w / 2)
+                    y0, y1 = yy - length / 2, yy + length / 2
+                    steps = max(1, int(math.ceil(abs(length) / 0.75)))
+                    z0, z1 = z - h / 2, z + h / 2
+                    for s_i in range(steps):
+                        ya = y0 + (y1 - y0) * s_i / steps
+                        yb = y0 + (y1 - y0) * (s_i + 1) / steps
+                        wa, wb = wall_at(ya), wall_at(yb)
+                        sa, sb = wa + k * qs, wb + k * qs
+                        ra, rb = wa + k * qr, wb + k * qr
+                        # street face, rear face, top, bottom, ends
+                        g.face(m, (sa, ya, z0), (sb, yb, z0), (sb, yb, z1), (sa, ya, z1))
+                        g.face(m, (rb, yb, z0), (ra, ya, z0), (ra, ya, z1), (rb, yb, z1))
+                        g.face(m, (sa, ya, z1), (sb, yb, z1), (rb, yb, z1), (ra, ya, z1))
+                        g.face(m, (ra, ya, z0), (rb, yb, z0), (sb, yb, z0), (sa, ya, z0))
+                        if s_i == 0:
+                            g.face(m, (ra, ya, z0), (sa, ya, z0), (sa, ya, z1), (ra, ya, z1))
+                        if s_i == steps - 1:
+                            g.face(m, (sb, yb, z0), (rb, yb, z0), (rb, yb, z1), (sb, yb, z1))
                 # Articulated per-tenant stone masonry surround, side piers & cornice (no continuous black bar)
-                g.box(pier_mat, x + k * 0.56, y, 17.45, 0.96, width - 0.04, 5.10)
+                wall_box(pier_mat, 0.56, y, 17.45, 0.96, width - 0.04, 5.10)
                 for edge in (-0.48, 0.48):
-                    g.box(pier_mat, x - k * 0.10, y + width * edge, 17.40, 0.36, 0.52, 4.95)
-                g.box(pier_mat, x - k * 0.16, y, fascia_h + 0.62, 0.42, width, 0.34)
-                g.box(bulkhead, x - k * 0.08, y, 15.26, 0.24, width - 0.56, 0.66)
+                    wall_box(pier_mat, -0.10, y + width * edge, 17.40, 0.36, 0.52, 4.95)
+                wall_box(pier_mat, -0.16, y, fascia_h + 0.62, 0.42, width, 0.34)
+                wall_box(bulkhead, -0.08, y, 15.26, 0.24, width - 0.56, 0.66)
                 # Bronze storefront fascia cornice & upper transom bar
-                g.box(bronze, x - k * 0.16, y, fascia_h, 0.28, width - 0.42, 0.38)
-                g.box(bronze, x - k * 0.14, y, 17.78, 0.16, width - 0.48, 0.085)
+                wall_box(bronze, -0.16, y, fascia_h, 0.28, width - 0.42, 0.38)
+                wall_box(bronze, -0.14, y, 17.78, 0.16, width - 0.48, 0.085)
                 # Recessed entrance vestibule + double bronze-framed glass doors on one side
                 door_y = y - width * 0.30
-                g.box(W.black, x + k * 0.28, door_y, 16.58, 0.56, 1.62, 3.30)
-                g.box(choice(lights), x + k * 0.46, door_y, 16.58, 0.08, 1.44, 3.00)
+                wall_box(W.black, 0.28, door_y, 16.58, 0.56, 1.62, 3.30)
+                wall_box(choice(lights), 0.46, door_y, 16.58, 0.08, 1.44, 3.00)
                 for ds in (-0.36, 0.36):
-                    g.box(bronze, x + k * 0.18, door_y + ds, 16.18, 0.05, 0.06, 2.38)
-                    g.box(W.glass, x + k * 0.18, door_y + ds, 16.22, 0.02, 0.64, 2.15)
+                    wall_box(bronze, 0.18, door_y + ds, 16.18, 0.05, 0.06, 2.38)
+                    wall_box(W.glass, 0.18, door_y + ds, 16.22, 0.02, 0.64, 2.15)
                     g.rod(
                         S.metal,
-                        (x + k * 0.12, door_y + ds * 0.22, 15.95),
-                        (x + k * 0.12, door_y + ds * 0.22, 16.42),
+                        (px(0.12, door_y), door_y + ds * 0.22, 15.95),
+                        (px(0.12, door_y), door_y + ds * 0.22, 16.42),
                         0.012,
                         6,
                     )
@@ -557,11 +651,11 @@ def shops():
                 for j in range(n_panes):
                     cy = disp_start + (j + 0.5) * pane_w
                     # Recessed warm/cool interior backing
-                    g.box(choice(lights), x + k * 0.18, cy, 16.92, 0.10, pane_w - 0.08, 2.68)
+                    wall_box(choice(lights), 0.18, cy, 16.92, 0.10, pane_w - 0.08, 2.68)
                     # Interior display shelf / merchandise silhouette
-                    g.box(
+                    wall_box(
                         choice([W.wood, W.black, bulkhead]),
-                        x + k * 0.06,
+                        0.06,
                         cy,
                         15.92,
                         0.20,
@@ -569,34 +663,35 @@ def shops():
                         0.38,
                     )
                     # Exterior reflective storefront glazing
-                    g.box(W.glass, x - k * 0.06, cy, 16.94, 0.03, pane_w - 0.05, 2.72)
+                    wall_box(W.glass, -0.06, cy, 16.94, 0.03, pane_w - 0.05, 2.72)
                     # Vertical bronze storefront mullion
-                    g.box(bronze, x - k * 0.11, cy - pane_w * 0.5, 16.94, 0.12, 0.065, 3.36)
+                    wall_box(bronze, -0.11, cy - pane_w * 0.5, 16.94, 0.12, 0.065, 3.36)
                 # Varied sloped matte canvas awnings (with gaps between tenants so masonry piers read clearly)
                 if (b_idx + i) % 3 != 1:
                     ay0, ay1 = y - width * 0.41, y + width * 0.41
-                    ax_back, ax_front = x - k * 0.14, x - k * 1.08
+                    back0, back1 = px(-0.14, ay0), px(-0.14, ay1)
+                    front0, front1 = back0 - k * 0.90, back1 - k * 0.90
                     g.face(
                         aw_mat,
-                        (ax_back, ay0, fascia_h + 0.18),
-                        (ax_back, ay1, fascia_h + 0.18),
-                        (ax_front, ay1, fascia_h - 0.36),
-                        (ax_front, ay0, fascia_h - 0.36),
+                        (back0, ay0, fascia_h + 0.18),
+                        (back1, ay1, fascia_h + 0.18),
+                        (front1, ay1, fascia_h - 0.36),
+                        (front0, ay0, fascia_h - 0.36),
                     )
                     g.face(
                         aw_mat,
-                        (ax_front, ay0, fascia_h - 0.36),
-                        (ax_front, ay1, fascia_h - 0.36),
-                        (ax_front, ay1, fascia_h - 0.60),
-                        (ax_front, ay0, fascia_h - 0.60),
+                        (front0, ay0, fascia_h - 0.36),
+                        (front1, ay1, fascia_h - 0.36),
+                        (front1, ay1, fascia_h - 0.60),
+                        (front0, ay0, fascia_h - 0.60),
                     )
                 # Warm under-awning lintel downlight strip
-                g.box(S.warm, x - k * 0.62, y, 18.42, 0.04, width * 0.82, 0.035)
+                g.box(S.warm, px(-0.14) - k * 0.45, y, 18.42, 0.04, width * 0.82, 0.035)
                 # Real 7th Ave street address plaque above entrance + clean tenant fascia lettering
-                g.box(bronze, x - k * 0.24, door_y, 18.12, 0.06, 0.72, 0.30)
+                wall_box(bronze, -0.24, door_y, 18.12, 0.06, 0.72, 0.30)
                 S.text(
                     addr,
-                    x - k * 0.30,
+                    px(-0.30, door_y) - k * 0.01,
                     door_y,
                     18.12,
                     0.18,
@@ -606,7 +701,7 @@ def shops():
                 if i % 2 == 0:
                     S.text(
                         tenant,
-                        x - k * 1.21,
+                        px(-0.37) - k * 0.02,
                         y,
                         18.15,
                         0.26,
