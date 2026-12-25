@@ -260,6 +260,7 @@ def main():
                 "data/lunch.npz",
                 "timing.py",
                 "extras.py",
+                "vehicles.py",
                 "flight.py",
                 "vendor/bl.py",
                 "run.py",

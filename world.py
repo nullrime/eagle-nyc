@@ -118,6 +118,9 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
     if mode == "wet":
         inputs["Coat Weight"] = 0.52
         inputs["Coat Roughness"] = rough
+    if mode == "auto":
+        inputs["Coat Weight"] = 0.7
+        inputs["Coat Roughness"] = 0.135
     if normal:
         inputs["Normal"] = normal
     bs = n.n("ShaderNodeBsdfPrincipled", inputs)

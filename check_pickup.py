@@ -102,3 +102,44 @@ def check():
     assert max_slide < 0.0001 and 0.03 < max_turn < 0.4
     assert lift[-1] - lift[0] > 0.30 and min(np.diff(lift)) > -0.0002
     assert not hits
+
+    check_traffic(sc)
+
+
+def check_traffic(sc):
+    """Measure road travel and unwrapped axle angles on Blender's timeline."""
+    import vehicles
+    from timing import physical
+
+    vehicles.traffic()
+    # Follow the moving taxi closest to the pickup.
+    sc.frame_set(1)
+    taxi = min(
+        (
+            o
+            for o in sc.objects
+            if o.type == "MESH" and o.data.name == "Taxi" and o.animation_data
+        ),
+        key=lambda o: abs(o.location.y - 137.6),
+    )
+    axles = list(taxi.children)
+    assert len(axles) == 2
+    origin = taxi.location.copy()
+    max_slip = 0.0
+    for frame in range(421, 542):
+        sc.frame_set(frame)
+        t = float(physical((frame - 1) / FPS))
+        travelled = (taxi.location - origin).length
+        assert abs(travelled - 6.6 * t) < 0.00015, frame
+        for axle in axles:
+            assert (
+                abs(axle.matrix_world.translation.z - vehicles.RADIUS - vehicles.ROAD)
+                < 0.00001
+            )
+            max_slip = max(
+                max_slip, abs(travelled + axle.rotation_euler.x * vehicles.RADIUS)
+            )
+    assert max_slip < 0.00015
+    print(
+        f"Taxi • max wheel travel error over both playback ramps {max_slip * 1000:.3f} mm"
+    )

@@ -303,7 +303,9 @@ def stage(sc):
     import extras
 
     extras.illuminate()
-    extras.traffic()
+    import vehicles
+
+    vehicles.traffic()
     extras.crowd()
     extras.shops()
     extras.flyby()

@@ -95,7 +95,16 @@ Repeat the render command to resume. Completed PNGs are kept. To test only the g
 
 The default path covers approximately 321 m. A cubic spline keeps velocity and acceleration continuous. The camera follows the bird’s head. The descent peaks at about 74.5 km/h. The bird slows from 48.5 km/h at 14 s to 35.5 km/h at contact, then accelerates into the climb. The wings bank with the body while the head tracks the food. They sweep forward and fan the primaries as the required braking force rises, then fold up for clearance.
 
-Playback slows from 14.75 s to 15.25 s, holds at 20% speed through 16.75 s, and returns to real time by 17.25 s. Contact is at 16 s on screen (frame 481). The 20 seconds of screen time represent 18.4 seconds of motion.  The [Alaska Department of Fish and Game](https://www.adfg.alaska.gov/index.cfm?adfg=baldeagle.main) describes a 20–30 mph fishing swoop. That is a comparison for the pickup speed. The flight is choreographed, with no aerodynamic or anatomical simulation of the catch.
+Playback slows from 14.75 s to 15.25 s, holds at 20% speed through 16.75 s, and returns to real time by 17.25 s. Contact is at 16 s on screen (frame 481). The 20 seconds of screen time represent 18.4 seconds of motion.  
+The [Alaska Department of Fish and Game](https://www.adfg.alaska.gov/index.cfm?adfg=baldeagle.main) describes a 20–30 mph fishing swoop. That is a comparison for the pickup speed. The flight is choreographed, with no aerodynamic or anatomical simulation of the catch.
+
+### Traffic
+
+The avenue has four moving lanes. Taxis, sedans and crossovers run at 5.75–8.35 m/s (21–30 km/h). Each pair of wheels rotates by the distance traveled divided by the rolling radius of 0.34 m. The car bodies, wheels and camera share the same playback ramp. The cars on the cross streets wait at the lights. These are modeled vehicles on fixed paths. They have no suspension or driver simulation.
+
+`bash fly.command verify` checks the approach, the hand and talons, then evaluates both axles of the nearest moving taxi at every frame from 421 to 541. The test compares wheel travel with road distance and checks that the car follows the scene clock.
+
+### Longer route
 
 For an extended flight through Times Square, add `--seconds 90` to each command. The first 20 seconds follow the same route. The extension brings the total to 2,700 frames in a separate `90s` folder. Its benchmark uses eleven frames.
 
