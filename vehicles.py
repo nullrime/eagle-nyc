@@ -646,7 +646,7 @@ def traffic():
                 y += rand.uniform(7.6, 12.8)
         for i, y in enumerate(queue):
             hero_taxi = not lane and not i
-            model = models[0] if hero_taxi else rand.choice(models + models[:2])
+            model = models[0] if hero_taxi else rand.choice(models + models[:7] + [models[0], models[0]])
             if hero_taxi:
                 drive(model, pair, dx, y, speed, keys, modulate=False)
             else:

@@ -671,13 +671,30 @@ def avenue_facades():
         W.solid("Avenue sandstone", (0.30, 0.23, 0.17), 0.80),
         W.solid("Avenue precast", (0.26, 0.26, 0.255), 0.74),
     ]
-    for bid, (u, v), (x, y), (nx, ny), length, top, is_hero in blocks.avenue_relief_specs():
+    specs = blocks.avenue_relief_specs()
+    # Footprint rings are often split mid-facade. An endpoint shared by two
+    # nearly parallel avenue segments is a joint, not a building corner.
+    joints = {}
+    for bid, (u, v), (x, y), (nx, ny), length, top, is_hero in specs:
+        for pt in ((round(u, 2), round(v, 2)), (round(x, 2), round(y, 2))):
+            joints.setdefault((bid, pt), []).append((nx, ny))
+
+    def is_midwall_joint(bid, cx, cy):
+        hits = joints.get((bid, (round(cx, 2), round(cy, 2))), [])
+        if len(hits) < 2:
+            return False
+        (ax, ay), (bx, by) = hits[0], hits[1]
+        return ax * bx + ay * by > 0.9
+
+    for bid, (u, v), (x, y), (nx, ny), length, top, is_hero in specs:
         trim = trims[int(bid) % len(trims)]
         base_z = GROUND + 4.9
+        tx, ty = (x - u) / length, (y - v) / length
         # Ground-floor storefront cornice band (aligned to z = GROUND + 4.9 m retail transition)
+        # and parapet coping: shallow relief so the bands stay clean and subtle.
         for z, depth, height in [
-            (base_z, 0.34, 0.42),
-            (top + 0.06, 0.40, 0.48),
+            (base_z, 0.18, 0.36),
+            (top + 0.06, 0.20, 0.40),
         ]:
             ox, oy = nx * depth, ny * depth
             hz = height * 0.5
@@ -692,10 +709,25 @@ def avenue_facades():
             g.face(trim, p3, p2, q2, q3)
             g.face(trim, q0, q1, q2, q3)
             g.face(trim, p0, p3, p2, p1)
-        # Clean building corner pilasters only (never slicing through window bays)
-        for cx, cy in ((u, v), (x, y)):
-            px, py = cx + nx * 0.12, cy + ny * 0.12
-            g.rod(trim, (px, py, base_z), (px, py, top - 0.15), 0.16, 4)
+        # Shallow corner pilasters: ~0.17 m relief, ~0.48 m face width, palette-matched trim.
+        # Skip collinear footprint joints so mid-wall columns do not slice the facade.
+        relief, embed, face_w = 0.17, 0.06, 0.48
+        z0, z1 = base_z, top - 0.15
+        for cx, cy, inward in ((u, v, 1.0), (x, y, -1.0)):
+            if is_midwall_joint(bid, cx, cy):
+                continue
+            # Keep the trim on the corner, extending along the wall rather than past it.
+            hx = tx * inward
+            hy = ty * inward
+            a0 = (cx - nx * embed, cy - ny * embed)
+            a1 = (cx + hx * face_w - nx * embed, cy + hy * face_w - ny * embed)
+            b0 = (cx + nx * relief, cy + ny * relief)
+            b1 = (cx + hx * face_w + nx * relief, cy + hy * face_w + ny * relief)
+            g.face(trim, (b0[0], b0[1], z0), (b1[0], b1[1], z0), (b1[0], b1[1], z1), (b0[0], b0[1], z1))
+            g.face(trim, (a0[0], a0[1], z1), (a1[0], a1[1], z1), (b1[0], b1[1], z1), (b0[0], b0[1], z1))
+            g.face(trim, (a1[0], a1[1], z0), (a0[0], a0[1], z0), (b0[0], b0[1], z0), (b1[0], b1[1], z0))
+            g.face(trim, (a0[0], a0[1], z0), (b0[0], b0[1], z0), (b0[0], b0[1], z1), (a0[0], a0[1], z1))
+            g.face(trim, (b1[0], b1[1], z0), (a1[0], a1[1], z0), (a1[0], a1[1], z1), (b1[0], b1[1], z1))
     g.done("7th Ave • corridor cornice and parapet framing")
 
 
