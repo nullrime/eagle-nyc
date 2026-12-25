@@ -9,6 +9,10 @@ from timing import FPS, DURATION, PICKUP, physical
 FRAMES = FPS * DURATION
 GRAB = float(physical(PICKUP))
 FOOD = np.array([263.108, 237.538, 16.409])
+MASS = 4.5
+WING_AREA = 0.72
+AIR_DENSITY = 1.225
+GRAVITY = 9.81
 # Physical second, right, forward, altitude (metres). Continue down Seventh
 # only for the extended cut. Both cuts have the same approach and escape.
 KEYS = np.array(
@@ -181,30 +185,111 @@ BEATS = [
 ]
 
 
+def gust(pos, t):
+    """Deterministic street-canyon crosswind with intersection wake shear."""
+    x, y, z = float(pos[0]), float(pos[1]), float(pos[2])
+    alt = 0.55 + 0.45 * max(0.0, min(1.0, (z - 16.0) / 65.0))
+    canyon = np.array(
+        [
+            1.15 * sin(0.37 * t + 0.21 * y * 0.01) + 0.45 * cos(0.11 * t),
+            0.42 * cos(0.29 * t + 0.08 * x * 0.01),
+            0.18 * sin(0.53 * t + 0.15 * y * 0.01),
+        ]
+    )
+    wake = 0.0
+    for cy, width in ((0.0, 26.0), (211.0, 22.0)):
+        wake += math.exp(-(((y - cy) / width) ** 2))
+    venturi = 1.0 + 1.35 * (
+        math.exp(-((y / 28.0) ** 2)) + math.exp(-(((y - 211.0) / 24.0) ** 2))
+    )
+    shear = np.array(
+        [
+            1.8 * wake * sin(2.05 * t + 0.03 * y),
+            -1.1 * wake * cos(1.67 * t),
+            0.55 * wake * sin(3.1 * t + 0.02 * y),
+        ]
+    )
+    return alt * venturi * (canyon + shear)
+
+
+def aero(t):
+    """Bald-eagle specific force, load, lift/drag demand and axial thrust."""
+    p, v, a = dynamics(t)
+    wind = gust(p, t)
+    air = v - wind
+    speed = max(float(np.linalg.norm(air)), 0.35)
+    q_dyn = 0.5 * AIR_DENSITY * speed * speed
+    specific = a + np.array([0.0, 0.0, GRAVITY])
+    load_g = float(np.linalg.norm(specific) / GRAVITY)
+    unit = air / speed
+    axial = float(np.dot(specific, unit))
+    resistance = -axial
+    lift_acc = specific - axial * unit
+    lift_needed = MASS * float(np.linalg.norm(lift_acc))
+    cl = min(2.4, lift_needed / max(q_dyn * WING_AREA, 1e-6))
+    cd_req = min(1.8, MASS * max(0.0, resistance) / max(q_dyn * WING_AREA, 1e-6))
+    thrust = MASS * max(0.0, axial)
+    return dict(
+        p=p,
+        v=v,
+        a=a,
+        wind=wind,
+        speed=speed,
+        q_dyn=q_dyn,
+        specific=specific,
+        load_g=load_g,
+        cl=cl,
+        cd_req=cd_req,
+        thrust=thrust,
+        resistance=resistance,
+        unit=unit,
+    )
+
+
 def beat(t):
-    return sum(math.exp(-(((t - b) / 0.245) ** 2)) * cos(8.7 * (t - b)) for b in BEATS)
+    raw = sum(math.exp(-(((t - b) / 0.245) ** 2)) * cos(8.7 * (t - b)) for b in BEATS)
+    info = aero(t)
+    demand = info["thrust"] / MASS + 0.55 * max(0.0, float(info["v"][2]))
+    amp = max(0.85, min(1.22, 0.85 + 0.045 * demand))
+    return raw * amp
 
 
 def pose(t):
     x, y, z, yaw, pitch, bank = path(t)
     h = beat(t)
     frozen = 1 - focus(t)
+    info = aero(t)
+    wind = info["wind"]
+    q_scale = info["q_dyn"] / (0.5 * AIR_DENSITY * 14.5**2)
+    load = info["load_g"]
+    dt = 0.02
+    bank_rate = 0.0
+    if t > dt:
+        bank_rate = (bank - path(t - dt)[5]) / dt
+    buffet = q_scale * np.array(
+        [0.014 * wind[0], 0.009 * wind[1], 0.011 * wind[2] + 0.018 * cos(3.2 * t)]
+    )
+    heave = 0.021 * h * (0.72 + 0.28 * load) + buffet[2]
     p = np.array(
         [
-            x + frozen * 0.025 * sin(3 * t),
-            y,
-            z + frozen * (0.021 * h + 0.032 * cos(3.2 * t)),
+            x + frozen * buffet[0],
+            y + frozen * buffet[1],
+            z + frozen * heave,
         ]
     )
-    a = radians(yaw + 0.56 * sin(t * 3.1) + 0.14 * sin(7 * t))
-    e = radians(pitch + 0.24 * h + 0.28 * sin(2.4 * t))
+    head_lag = -0.045 * bank_rate
+    yaw_jolt = 0.22 * q_scale * wind[0] + 0.12 * sin(7 * t) * q_scale
+    pitch_jolt = 0.24 * h * (0.75 + 0.25 * load) + 0.16 * q_scale * wind[2]
+    roll_jolt = 0.55 * q_scale * wind[1] + head_lag
+    a = radians(yaw + frozen * yaw_jolt)
+    e = radians(pitch + frozen * pitch_jolt)
     f = np.array([sin(a) * cos(e), cos(a) * cos(e), sin(e)])
     return (
         p,
         rotq(
             f,
             np.array([0.0, 0.0, 1.0]),
-            np.array(radians(-0.36 * bank + 1.04 * sin(2 * t))),
+            np.array(radians(-0.36 * bank + frozen * roll_jolt)),
         ),
         bank,
         h,
@@ -213,23 +298,44 @@ def pose(t):
 
 def wing_motion(t, side):
     """Body axes follow the velocity, independent of the tracking camera."""
-    _, v, a = dynamics(t)
-    speed = np.linalg.norm(v)
-    # Force per unit mass needed from the air after accounting for gravity.
-    force = a + np.array((0, 0, 9.81))
-    resistance = -float(np.dot(force, v / speed))
+    info = aero(t)
+    v, a = info["v"], info["a"]
+    speed = max(float(np.linalg.norm(v)), 0.35)
+    force = info["specific"]
+    resistance = info["resistance"]
     bank = math.atan2(a[0] * v[1] - a[1] * v[0], math.hypot(*v[:2]) * force[2])
     body = rotq(v, np.array([0.0, 0.0, 1.0]), -bank)
     braking = ease(t, 12.95, 13.94) * (1 - ease(t, 14.92, 15.18))
     flare = braking * ease(resistance, 0.3, 5.15)
-    # Raise and fold the inside wing only after the braking stroke.
     fold = ease(t, 14.94, 15.12) * (1 - ease(t, 15.39, 15.7))
     stretch = ease(t, 15.39, 15.66) * (1 - ease(t, 15.76, 16.12))
     h = beat(t - 0.012 * side)
     flex = sin((t - 14.17) * 8.4)
-    raise_angle = 0.015 + 0.34 * h + 0.22 * flare * flex + 0.82 * fold + 0.14 * stretch
+    aero_dihedral = 0.055 * max(0.0, info["load_g"] - 0.85)
+    dt = 0.02
+    roll_cmd = 0.0
+    if t > dt:
+        prev = dynamics(t - dt)[2]
+        roll_cmd = 0.09 * (
+            (a[0] * v[1] - a[1] * v[0]) - (prev[0] * v[1] - prev[1] * v[0])
+        ) / max(speed, 1.0)
+    raise_angle = (
+        0.015
+        + 0.34 * h
+        + 0.22 * flare * flex
+        + 0.82 * fold
+        + 0.14 * stretch
+        + aero_dihedral
+        + side * roll_cmd * (1 - fold)
+    )
     sweep = 0.145 + 0.19 * h + 0.412 * flare - 0.54 * fold + 0.104 * stretch
-    incidence = 0.052 + 0.30 * flare + 0.054 * h
+    incidence = (
+        0.052
+        + 0.30 * flare
+        + 0.054 * h
+        + 0.035 * info["cl"]
+        + 0.028 * info["cd_req"]
+    )
     base = body @ np.array((side * 0.101, -0.184 + 0.042 * flare, 0.135))
 
     def rotation(j, theta):
