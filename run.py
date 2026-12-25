@@ -20,6 +20,7 @@ p.add_argument(
         "scene",
         "verify",
         "animatic",
+        "review",
         "rush",
     ],
 )
@@ -66,13 +67,16 @@ spec = {
     "hd": (1920, 96, 0.021),
     "4k": (3840, 256, 0.009),
     "master": (3840, 768, 0.004),
+    "review": (480, 8, 0.061),
     "preview": (960, 16, 0.061),
     "animatic": (448, 3, 0.3),
     "rush": (640, 12, 0.1),
     "check": (480, 4, 0.13),
 }
 preset = (
-    args.mode if args.mode in ("preview", "check", "animatic", "rush") else args.quality
+    args.mode
+    if args.mode in ("preview", "check", "animatic", "review", "rush")
+    else args.quality
 )
 w, samples, thresh = spec[preset]
 r.resolution_x = w
@@ -137,6 +141,10 @@ def init():
     c.diffuse_bounces = 3
     c.glossy_bounces = 4
     c.transmission_bounces = 4
+    if preset == "review":
+        c.max_bounces = 3
+        c.diffuse_bounces = 2
+        c.glossy_bounces = 2
     c.caustics_reflective = False
     c.caustics_refractive = False
     c.sample_clamp_indirect = 7
@@ -151,7 +159,7 @@ def init():
     r.image_settings.file_format = "PNG"
     r.image_settings.color_mode = "RGB"
     r.image_settings.color_depth = (
-        "8" if preset in ("check", "preview", "animatic", "rush") else "16"
+        "8" if preset in ("check", "preview", "animatic", "review", "rush") else "16"
     )
     r.image_settings.compression = 18
     sc.view_settings.view_transform = "AgX"
@@ -182,13 +190,19 @@ def valid(path):
 
 
 step = 5 if preset == "animatic" else 1
-shots = range(1, FRAMES + 1, step)
+if preset == "review":
+    from timing import review_frames
+
+    playback = review_frames(args.seconds)
+    shots = list(dict.fromkeys(playback))
+else:
+    shots = playback = range(1, FRAMES + 1, step)
 
 
 def export():
     r.use_motion_blur = False
     r.fps = FPS // step
-    sc.frame_end = len(shots)
+    sc.frame_end = len(playback)
     missing = [i for i in shots if not valid(frame(i))]
     if missing:
         raise RuntimeError(
@@ -199,16 +213,16 @@ def export():
     seq = sc.sequence_editor_create()
     strips = seq.strips if hasattr(seq, "strips") else seq.sequences
     clip = strips.new_image("Flight", str(frame(1)), 1, 1)
-    for i in shots[1:]:
+    for i in playback[1:]:
         clip.elements.append(frame(i).name)
-    clip.frame_final_duration = len(shots)
+    clip.frame_final_duration = len(playback)
     strips.new_sound("Wind", str(wav), 2, 1)
     credit = strips.new_effect(
         name="Map attribution",
         type="TEXT",
         channel=3,
-        frame_start=len(shots) - 4 * r.fps + 1,
-        frame_end=len(shots) + 1,
+        frame_start=len(playback) - 4 * r.fps + 1,
+        frame_end=len(playback) + 1,
     )
     credit.text = (
         "© OpenStreetMap contributors · openstreetmap.org/copyright · NYC Open Data\n"
@@ -239,7 +253,7 @@ def export():
 
 
 def main():
-    if args.mode in ("verify", "animatic", "rush", "bench", "render"):
+    if args.mode in ("verify", "animatic", "review", "rush", "bench", "render"):
         from verify import check
 
         check()
@@ -282,7 +296,7 @@ def main():
         marker.write_text(ver)
     if args.mode == "export":
         return export()
-    if args.mode in ("animatic", "rush", "render") and all(
+    if args.mode in ("animatic", "review", "rush", "render") and all(
         valid(frame(i)) for i in shots
     ):
         return export()
@@ -295,6 +309,7 @@ def main():
     extra = [1141, 1961, 2171, 2381, 2696] if long else []
     ids = args.frames or {
         "animatic": shots,
+        "review": shots,
         "check": [
             1,
             26,
@@ -336,6 +351,9 @@ def main():
         if preset == "animatic":
             sc.cycles.samples = 12 if 436 <= i <= 496 else samples
             sc.cycles.adaptive_min_samples = sc.cycles.samples
+        if preset == "review":
+            sc.cycles.samples = 8 if 453 <= i <= 490 else 4
+            sc.cycles.adaptive_min_samples = sc.cycles.samples
         tmp = path.with_suffix(".partial.png")
         r.filepath = str(tmp)
         start = time.monotonic()
@@ -361,7 +379,7 @@ def main():
             result += f"Estimated compute charge at {args.hourly}/h: {args.hourly * hrs:.2f} before storage, setup and taxes.\n"
         (out / "benchmark.txt").write_text(result)
         log(result)
-    if args.mode in ("animatic", "rush", "render") and all(
+    if args.mode in ("animatic", "review", "rush", "render") and all(
         valid(frame(i)) for i in shots
     ):
         bpy.ops.wm.read_factory_settings(use_empty=True)

@@ -31,3 +31,17 @@ def screen(t):
 
 DISPLAY = np.linspace(14.75, 17.25, 2501)
 LOOKUP = physical(DISPLAY)
+
+
+def review_frames(seconds):
+    """One source index per output frame. The audio clock always runs at 30 fps."""
+    ids = []
+    for frame in range(1, seconds * FPS + 1):
+        if 406 <= frame <= 505:
+            sample = frame
+        elif 381 <= frame <= 530:
+            sample = frame - (frame - 1) % 2
+        else:
+            sample = frame - (frame - 1) % 5
+        ids.append(sample)
+    return ids

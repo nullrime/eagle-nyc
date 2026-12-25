@@ -3,13 +3,18 @@
 import numpy as np
 from blocks import load, LANDMARKS, inside
 from flight import FRAMES, FPS, pose, DURATION, GRAB, FOOD
-from timing import schedule, physical, PICKUP
+from timing import schedule, physical, PICKUP, review_frames
 from flight import dynamics, wing_motion
 
 
 def timing():
     for duration in (20, DURATION):
         times = schedule(duration)
+        ids = review_frames(duration)
+        assert len(ids) == duration * FPS and len(set(ids)) == 215 + (duration - 20) * 6
+        assert ids[405:505] == list(range(406, 506))
+        assert np.all(np.diff(ids) >= 0)
+        assert max(i - f for i, f in enumerate(ids, 1)) <= 4
         assert len(times) == duration * FPS + 1
         assert times[0] == 0 and times[-1] == physical(duration)
         assert np.all(np.diff(times) > 0) and np.diff(times).max() <= 1 / FPS + 1e-10

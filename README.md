@@ -10,6 +10,14 @@ This 448 × 252 motion test contains 165 distinct Blender frames. The braking st
 
 Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) and [NYC Open Data](https://data.cityofnewyork.us/d/5zhs-2jue). The footprint and elevation data anchor the buildings. The facades, signs, people, helicopter, wet pavement and weather are modeled interpretations. See [data and limitations](DATA.md).
 
+## From the same camera
+
+[Compare the two versions side by side](comparison.jpg). The earlier render is on the left. The right uses the same frames, camera, sample count and resolution. Look at the feather edges and doorway at frame 431, the man looking down at 461 and his eyes above the empty tray at 484.
+
+[![The eagle reaching for the food at frame 481](catch.jpg)](catch.jpg)
+
+The outer feathers have split edges, shafts and individual patterns that flex with the wing. Tapered strands now break up the outline of the ankle. At the curb, the doors, arches, theater posters, damp sidewalk and checkered deli paper replace flat surfaces. The posters and doorway details are fictional.
+
 ## Braking over West 57th Street
 
 [Watch at real speed, 3.4 s](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/realtime.mp4) · [Watch with the slow-motion ramp, 5 s](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/slow-motion.mp4)
@@ -47,7 +55,7 @@ bash fly.command render --quality hd --frames 461 481 484 --out first-bite
 
 The shirt, face and jeans come from [Sig Piccolo Low Def](https://sketchfab.com/3d-models/sig-piccolo-low-def-0e27fc9592af46f6b82d2ce7255ef1d8) by [De Artis Digitale](https://sketchfab.com/ironivan), adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [source and changes](DATA.md#customer-scan).
 
-The original scan had both hands in pockets. The new elbow and wrist follow the tray using a two-bone arm rig. The lift, late glance, jaw movement and recoil are hand-animated. Facial detail is limited by the scan’s single 1024 × 1024 texture. The [earlier character study](customer.jpg) compares the original model and the scan under the same lighting. Background pedestrians still use simplified geometry.
+The original scan had both hands in pockets. The new elbow and wrist follow the tray using a two-bone arm rig. The lift, late glance, jaw movement and recoil are hand-animated. The pupil and eyelid shading follows the face as it deforms. A ribbed cap and eyeglass frames follow the head. Facial detail is limited by the scan’s single 1024 × 1024 texture. The [earlier character study](customer.jpg) compares the original model and the scan under the same lighting. Background pedestrians still use simplified geometry.
 
 ## Try it locally on an Apple Silicon Mac
 
@@ -66,6 +74,17 @@ The test checks the route before rendering. It uses 448 × 252, 6 fps and three 
 ```bash
 bash fly.command preview --device metal --frames 334 432 461 466 481 556
 ```
+
+### Review the grab at 30 fps
+
+Use the following command to render all 100 consecutive frames from 406 through 505, including the flare, grip and first part of the recovery. The review also covers the rest of the 20-second flight, with fewer frames on the approach and climb.
+
+```bash
+bash fly.command review --device metal --out west57-test
+open west57-test/west57/20s/review/eagle-nyc.mp4
+```
+
+This uses 215 separate Cycles renders at 480 × 270. There are four samples per pixel, rising to eight in frames 453–490. Motion blur stays enabled. The edit repeats the more widely spaced frames to keep the 30 fps sound and picture in sync. The full HD preset uses 600 separate renders.
 
 ## Estimate the full render before starting it
 
