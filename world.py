@@ -1004,7 +1004,7 @@ def landscape():
     g = Batch()
     grass = solid("Meadow", (0.066, 0.080, 0.021), 0.9, mode="lawn")
     gravel = solid("Footpaths", (0.39, 0.293, 0.177))
-    g.box(concrete, 0, 0, 7.36, 5700, 6900, 14.7)
+    g.box(solid("Damp pavement", (0.185, 0.178, 0.168), 0.55, mode="stone"), 0, 0, 7.36, 5700, 6900, 14.7)
     park = [(-320, 28), (500, 23), (487, -1550), (-335, -1550)]
     polygon(g, grass, [park], 14.76)
     ponds = layer("water")
@@ -1033,6 +1033,8 @@ def landscape():
             "pedestrian": 6,
         }.get(kind, 2)
         for (x, y), (u, v) in zip(r, r[1:]):
+            south = kind == "secondary" and 36 < min(y, v) and max(y, v) < 46 and max(x, u) < 442
+            width = 18.3 if south else 15 if kind == "secondary" else width
             if min(y, v) > 1800 or max(y, v) < -1500:
                 continue
             if 190 < x < 361 and 36 < y < 1450:
@@ -1052,7 +1054,7 @@ def landscape():
                 (u + a, v + b, z),
                 (u - a, v - b, z),
             )
-            if width > 9:
+            if width > 9 and not south and not (kind == "primary" and 205 < y < 217):
                 for i in range(int(d / 10)):
                     f = (i + 0.5) * 10 / d
                     g.rod(

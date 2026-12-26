@@ -307,7 +307,7 @@ def paving():
         # Continental NYC crosswalks (0.61 m bars @ 1.22 m pitch, 3.05 m long) + 0.46 m stop bars
         for s in (-1, 1):
             rd = a if s == 1 else b
-            cy = rd + s * (11.2 if rd == 211 else 6.6)
+            cy = rd + s * {41: 10.6, 211: 11.2}.get(rd, 6.6)
             for idx in range(-7, 8):
                 cx_off = idx * 1.18
                 cz = road_z(cx_off) + 0.005
@@ -318,10 +318,35 @@ def paving():
                 sx = seg * 1.85
                 g.box(W.paint, X + sx, stop_y, road_z(sx) + 0.005, 1.85, 0.46, 0.006)
 
+    # Curbs and flags on the two wide cross streets, stopping at the avenue roadway.
+    for y0, y1, x0, x1 in (
+        (22.0, 30.95, -60, 263), (22.0, 30.95, 283, 436), (49.25, 55.0, -60, 257.2), (49.25, 55.0, 288.2, 436),
+        # The avenue's own flags begin at 50 m and end at 198 m.
+        (49.25, 49.98, 257.2, 263.5), (49.25, 49.98, 282.5, 288.2),
+        (198.02, 201.2, 60, 263.5), (198.02, 201.2, 282.6, 440), (220.8, 225.0, 60, 263.6), (220.8, 225.0, 282.7, 440),
+    ):
+        north = y1 in (30.95, 201.2)
+        edge = y1 if north else y0
+        g.box(joint_dark, (x0 + x1) / 2, (y0 + y1) / 2, GROUND - 0.115, x1 - x0, y1 - y0, 0.21)
+        g.box(curb_granite, (x0 + x1) / 2, edge, (GUTTER_Z + GROUND) / 2, x1 - x0, CURB_WIDTH, CURB_HEIGHT)
+        rows = max(2, round((y1 - y0) / FLAG_SIZE))
+        deep, count = (y1 - y0) / rows, int((x1 - x0) / FLAG_SIZE)
+        wide = (x1 - x0) / count
+        for i in range(count):
+            for j in range(rows):
+                g.box(paver, x0 + (i + 0.5) * wide, y0 + (j + 0.5) * deep, GROUND - 0.015,
+                      wide - FLAG_GAP, deep - FLAG_GAP, 0.03)
+
+    # Central Park South and West 57th Street carry traffic both ways.
+    centerline = solid("Yellow centerline", (0.56, 0.33, 0.035), mode="roadpaint")
+    for y, x0, x1 in ((41, -60, 259), (41, 287, 436), (211, -40, 257), (211, 289, 440)):
+        for off in (-0.13, 0.13):
+            g.box(centerline, (x0 + x1) / 2, y - 0.9 * (y == 41) + off, ROAD_CROWN_Z + 0.006, x1 - x0, 0.105, 0.006)
+
     # Cross streets & NYC DOT Type M-2 traffic signal assemblies
     for i, y in enumerate(CROSS):
         X = mid(y)
-        cross_w = 19.6 if y == 211 else 10.4
+        cross_w = {41: 18.3, 211: 19.6}.get(y, 10.4)
         g.box(street, X, y, ROAD_CROWN_Z - 0.028, 355, cross_w, 0.055)
         for s in [-1, 1]:
             cy = y + (15.1 if y == 211 else 9.5)

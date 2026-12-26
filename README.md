@@ -10,7 +10,90 @@ This 480 × 270 preview uses 215 distinct Cycles frames. Frames 406–505 play a
 
 [![Six test frames, from the helicopter to the pickup on Seventh Avenue](preview.jpg)](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/preview.mp4)
 
-Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) and [NYC Open Data](https://data.cityofnewyork.us/d/5zhs-2jue). The footprint and elevation data anchor the buildings. The facades, signs, people, helicopter, wet pavement and weather are modeled interpretations. See [data and limitations](DATA.md).
+Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) and [NYC Open Data](https://data.cityofnewyork.us/d/5zhs-2jue). Building positions, outlines and heights are mapped. Many facade colors are too. Window layouts, shopfronts, signs, people, vehicles and weather are modeled interpretations. See [data and limitations](DATA.md).
+
+## Current look
+
+[![The park edge, Seventh Avenue, the pigeons and the grab](stills.jpg)](stills.jpg)
+
+Four 720p test stills with 10 samples per pixel. The final render is sharper. The videos and other pictures on this page show an earlier version.
+
+## Render the film on your Mac
+
+You need an Apple Silicon Mac and about 10 GB of free disk space. No account, API key or add-on is required.
+
+**1. Install Blender.** Get the Apple Silicon version from [blender.org](https://www.blender.org/download/) and drag it into Applications. Blender 4.3 and 5.3 are tested.
+
+**2. Get the project.** Open Terminal and run:
+
+```bash
+git clone https://github.com/nullrime/eagle-nyc.git
+cd eagle-nyc
+git checkout claude/ecstatic-albattani-ttwo2j   # skip this line once the branch is merged
+```
+
+If you already have the folder, run `git fetch` and `git checkout claude/ecstatic-albattani-ttwo2j`, then `git pull`.
+
+**3. Check the scene.** This renders nothing and takes about a minute. It should finish without an error.
+
+```bash
+bash fly.command verify
+```
+
+**4. Time your Mac.** This renders six real frames at final quality and estimates the total.
+
+```bash
+caffeinate -i bash fly.command bench --device metal --out output/film
+cat output/film/west57/20s/hd/benchmark.txt
+open output/film/west57/20s/hd
+```
+
+Look through the six pictures before you go on.
+
+**5. Render the film.** Plug the Mac in, keep the lid open and leave it overnight.
+
+```bash
+caffeinate -i bash fly.command render --device metal --out output/film
+open output/film/west57/20s/hd/eagle-nyc.mp4
+```
+
+You can stop with Control-C at any time. Run the same command again and it continues from the last finished frame. The MP4, with sound, is made after frame 600.
+
+### How long it takes
+
+| Time per frame | Full film (600 frames) |
+|---:|---:|
+| 10 s | 1 h 40 min |
+| 30 s | 5 h |
+| 60 s | 10 h |
+| 90 s | 15 h |
+
+Almost all of this is Cycles tracing light on the GPU. Building the city takes a minute or two at the start. If the estimate is too long, use a smaller preset in both commands, for example `--quality quick`.
+
+| Preset | Resolution | Sample cap |
+|---|---|---:|
+| `quick` | 1280 × 720 | 32 |
+| `hd` (default) | 1920 × 1080 | 96 |
+| `4k` | 3840 × 2160 | 256 |
+| `master` | 3840 × 2160 | 768 |
+
+### Faster looks
+
+| Command | What you get |
+|---|---|
+| `bash fly.command preview --device metal --frames 1 290 404 481` | Chosen stills at 960 × 540 |
+| `bash fly.command animatic --device metal` | The whole film, small and rough, at 6 fps |
+| `bash fly.command review --device metal` | The whole film at 480 × 270, with every frame of the grab |
+| `bash fly.command render --device metal --start 466 --end 495 --out output/film` | Only the grab, at final quality |
+
+### If something goes wrong
+
+- **"Install Blender" message:** Blender is not in Applications. Move it there, or run `export BLENDER=/path/to/Blender.app/Contents/MacOS/Blender` first.
+- **"Different code or Blender version":** something changed since that folder was started. Use a new folder, such as `--out output/film2`.
+- **"Requested GPU unavailable":** check that you installed the Apple Silicon version of Blender, not the Intel one.
+- **"Less than 1 GiB free":** clear some space and run the same command again.
+- **Frames are done but there is no MP4:** run `bash fly.command export --out output/film`.
+- **Windows:** use `.\fly.cmd` in place of `bash fly.command`, and leave out `--device metal` and `caffeinate -i`.
 
 ## From the same camera
 
@@ -59,62 +142,6 @@ The shirt, face and jeans come from [Sig Piccolo Low Def](https://sketchfab.com/
 
 The original scan had both hands in pockets. The new elbow and wrist follow the tray using a two-bone arm rig. The lift, late glance, jaw movement and recoil are hand-animated. The pupil and eyelid shading follows the face as it deforms. A ribbed cap and eyeglass frames follow the head. Facial detail is limited by the scan’s single 1024 × 1024 texture. The [earlier character study](customer.jpg) compares the original model and the scan under the same lighting. Background pedestrians share one CC0 [MakeHuman head](DATA.md#portrait) on simplified bodies.
 
-## Try it locally on an Apple Silicon Mac
-
-Install the Apple Silicon build of [Blender](https://www.blender.org/download/). The scripts use Blender’s Python and the data in this repository. No API key, add-on or cloud account is required. CPU tests on Linux cover Blender 4.3 and 5.3. Metal performance depends on your Mac.
-
-From the extracted repository folder in Terminal, run the geometry checks first. The second command renders the fast 6 fps version. If you have output from a previous build, choose a new folder with `--out`.
-
-```bash
-bash fly.command verify
-bash fly.command animatic --device metal --out scan-test
-open scan-test/west57/20s/animatic/eagle-nyc.mp4
-```
-
-The test checks the route before rendering. It uses 448 × 252, 6 fps and three samples per pixel without motion blur. Frames 436–496 use twelve samples to improve the close pass. Use it to judge framing and timing. For cleaner stills of the crossing and pickup, run the following.
-
-```bash
-bash fly.command preview --device metal --frames 334 432 461 466 481 556
-```
-
-### Review the grab at 30 fps
-
-Use the following command to render all 100 consecutive frames from 406 through 505, including the flare, grip and first part of the recovery. The review also covers the rest of the 20-second flight, with fewer frames on the approach and climb.
-
-```bash
-bash fly.command review --device metal --out west57-test
-open west57-test/west57/20s/review/eagle-nyc.mp4
-```
-
-This uses 215 separate Cycles renders at 480 × 270. There are four samples per pixel, rising to eight in frames 453–490. Motion blur stays enabled. The edit repeats the more widely spaced frames to keep the 30 fps sound and picture in sync. The full HD preset uses 600 separate renders. The committed previews were rendered on a Linux CPU with Blender 4.3.2 and denoised from linear EXR color, albedo and normal passes using Open Image Denoise. The local preset uses Blender’s built-in denoiser where available. Contrast, compression and noise can differ.
-
-## Estimate the full render before starting it
-
-```bash
-bash fly.command bench --device metal
-cat output/west57/20s/hd/benchmark.txt
-```
-
-This warms up Cycles, then times six actual production frames at the selected quality. It estimates the PNG storage and render time by weighting the stages of the shot. A completed benchmark leaves six reusable frames in the output folder. Setup, MP4 encoding, temperature and other applications can affect the total. The optional flag `--hourly 0.89` multiplies the estimate by an example hourly compute price. It does not rent hardware.
-
-The default is 600 frames at 30 fps. At 10 seconds per frame the render takes about 1 hour 40 minutes. At 30 seconds it takes 5 hours, and at 60 seconds it takes 10 hours. If HD is too slow, benchmark again with `--quality quick`.
-
-| Preset | Resolution | Sample cap |
-|---|---|---:|
-| quick | 1280 × 720 | 32 |
-| hd (default) | 1920 × 1080 | 96 |
-| 4k | 3840 × 2160 | 256 |
-| master | 3840 × 2160 | 768 |
-
-After checking the stills and the estimate, keep the Mac plugged in and its lid open. Match the benchmark preset when rendering.
-
-```bash
-caffeinate -i bash fly.command render --device metal
-open output/west57/20s/hd/eagle-nyc.mp4
-```
-
-Repeat the render command to resume. Completed PNGs are kept. To test only the grab at production quality, add `--start 466 --end 495`. The MP4 is assembled after all frames are present. To export a complete HD sequence again, run `bash fly.command export`. If you change the code, data or Blender major/minor version, use a fresh output folder such as `--out take2`.
-
 ## Flight timing
 
 | Screen time | Action |
@@ -138,13 +165,21 @@ The avenue has four moving lanes. Taxis, sedans and crossovers run at 5.75–8.3
 
 `bash fly.command verify` checks the approach, the hand and talons, then evaluates both axles of the nearest moving taxi at every frame from 421 to 541. The test compares wheel travel with road distance and checks that the car follows the scene clock. It also checks the camera against moving car bounds from frames 361–570 and tests the animated wings for intersections near the West 57th Street signal and the cart.
 
-### Central Park and the grade
+### Buildings
 
-The trees in `foliage.py` have about 26,000 separate leaves each, with light passing through them. Ten tree shapes and seven autumn palettes are reused across the park. The grade opens the shadows on the avenue by 0.7 stops with a gamma of 1.1. Earlier renders in this README use the darker grade and the older trees.
+Every building stands on its mapped footprint at its mapped height, measured from the street. `facades.py` gives each one a look: a color recorded in OpenStreetMap where there is one, or a palette that suits its construction year. The buildings beside the route are set individually. 200 Central Park South has its cream balconies, for example, and 1700 Broadway its black glass.
+
+About 600 walls along the flight path have modeled windows, with recessed panes, sash, sills, blinds, air conditioners, piers and cornices. Panes sit slightly out of true, so reflections break from one window to the next as they do on a real street. Window counts and spacing are typical of each building type. They are not copied from the real facades.
+
+### Central Park, sky and light
+
+The trees in `foliage.py` have about 26,000 separate leaves each, with light passing through them. `park.py` adds the perimeter wall, benches, lamps and the wooded edge that the city's tree inventory leaves out.
+
+The sky is a photograph of real overcast cloud. It lights the whole scene and appears in every window and puddle.
 
 ### Scanned pavement
 
-The roadway and sidewalk combine the procedural wet materials with two CC0 [Poly Haven](https://polyhaven.com) scans. Each sidewalk slab samples a different part of the concrete. The asphalt blends two offset samples to hide its 3 m tile. Damp areas follow the relief, and standing water stays flat. See [sources](DATA.md#street-surfaces).
+The roadway and sidewalk combine the procedural wet materials with two CC0 [Poly Haven](https://polyhaven.com) scans. Each sidewalk slab samples a different part of the concrete. The asphalt blends two offset samples to hide its 3 m tile. The avenue is evenly damp, with shallow water in the wheel ruts, utility cuts and sealed cracks. See [sources](DATA.md#street-surfaces).
 
 ### Pigeons and steam
 
@@ -162,7 +197,7 @@ For an extended flight through Times Square, add `--seconds 90` to each command.
 
 ## Other commands
 
-- `bash fly.command verify` checks both timelines, speeds, modeled support load, landmark elevations, pickup framing and camera clearance from the building volumes. It also checks the customer’s planted feet over 114 frames, checks arm lengths, the lift, grip alignment at frame 481 and separation from the tray and tests the four toes against the hand mesh at every frame from 471 through 491. It renders nothing.
+- `bash fly.command verify` checks both timelines, facade clearance, speeds, modeled support load, landmark elevations, pickup framing and camera clearance from the building volumes. It also checks the customer’s planted feet over 114 frames, checks arm lengths, the lift, grip alignment at frame 481 and separation from the tray and tests the four toes against the hand mesh at every frame from 471 through 491. It renders nothing.
 - `bash fly.command gate` runs `verify`, then renders the six realism gate frames at the same 960 × 540, 16-sample preview settings. When all six frames are present and `ffmpeg` is available, it writes a labeled 2×3 `gate-contact.jpg` in the output folder. Override the frames with `--frames` if needed.
 - `bash fly.command check` renders inexpensive keyframes. The built scene also samples feather clearance against simplified volumes for the customer’s head and torso.
 - `bash fly.command rush` renders a 640 × 360 movie at 30 fps. This takes longer than the animatic.

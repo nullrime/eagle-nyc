@@ -707,7 +707,7 @@ def traffic():
                 for _ in range(count):
                     car, _ = instance(rand.choice(models), pair)
                     cx = S.mid(y) + d * gap
-                    base_cy = y + d * (4.0 if y == 211 else 2.1)
+                    base_cy = y + d * (4.0 if y in (41, 211) else 2.1)
                     cy = base_cy + d * (sublane * 2.95) + rand.uniform(-0.38, 0.38)
                     car.location = (cx, cy, S.ground_z(cx, cy))
                     car.rotation_euler = (
