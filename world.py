@@ -286,13 +286,18 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
         )
         rough = n.rng(polish, 0.0, 1.0, 0.52, 0.055)
         grit = n.mix(tracks, (*(i * 0.85 for i in c), 1), (*(i * 1.25 for i in c), 1))
+        from surfaces import asphalt as scanned_asphalt
+
+        aggregate, relief = scanned_asphalt(n, vec)
+        grit = n.mix(1.0, grit, aggregate, "MULTIPLY")
         base = n.mix(n.m("SUBTRACT", 1.0, puddle_mask), grit, (0.008, 0.010, 0.013, 1))
+        agg = n.m("MULTIPLY_ADD", agg, 0.45, relief)
         normal = n.n(
             "ShaderNodeBump",
             {
                 "Height": n.m("MULTIPLY", agg, puddle_mask),
-                "Distance": 0.0028,
-                "Strength": 0.38,
+                "Distance": 0.0075,
+                "Strength": 0.55,
             },
         )
     if mode == "skin":
@@ -397,6 +402,9 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
         inputs["IOR"] = 1.48
         inputs["Coat Weight"] = n.rng(puddle_mask, 0, 1, 0.96, 0.32)
         inputs["Coat Roughness"] = n.rng(puddle_mask, 0, 1, 0.02, 0.24)
+        # Damp film follows the stones. Standing water stays flat because the
+        # height is zero there.
+        inputs["Coat Normal"] = normal
         inputs["Coat IOR"] = 1.333
     if mode == "walk":
         inputs["Coat Weight"] = n.rng(rough, 0.10, 0.60, 0.72, 0.04, True)

@@ -18,7 +18,7 @@ def build_id_sources():
     )
     return [
         *py,
-        ROOT / "data" / "lunch.jpg",
+        *sorted((ROOT / "data").glob("*.jpg"), key=lambda p: p.name),
         ROOT / "data" / "lunch.npz",
         *sorted((ROOT / "data").glob("*.gz"), key=lambda p: p.name),
     ]
@@ -165,6 +165,8 @@ def init():
     c.diffuse_bounces = 3
     c.glossy_bounces = 4
     c.transmission_bounces = 4
+    # Layered steam cards. Too few and overlapping puffs turn black.
+    c.transparent_max_bounces = 32
     if preset == "review":
         c.max_bounces = 3
         c.diffuse_bounces = 2

@@ -1,5 +1,39 @@
 """Small-scale surface detail in object space, in metres."""
 
+import bpy
+from pathlib import Path
+
+DATA = Path(__file__).resolve().parent / "data"
+# Poly Haven scans (CC0): tile size in metres and mean linear color. See DATA.md.
+SCANS = {
+    "asphalt_02": (3.0, (0.1120, 0.1104, 0.0982)),
+    "gravel_concrete_03": (2.1, (0.1042, 0.1034, 0.0877)),
+}
+
+
+def scan(n, name, p):
+    """Color relative to the scan's average, and height, at a position in metres."""
+    size, mean = SCANS[name]
+    uv = n.scl(p, (1 / size, 1 / size, 0))
+    out = []
+    for kind, space in (("diff", "sRGB"), ("disp", "Non-Color")):
+        image = bpy.data.images.load(str(DATA / f"{name}_{kind}.jpg"), check_existing=True)
+        image.colorspace_settings.name = space
+        if not image.packed_file:
+            image.pack()
+        out.append(n.n("ShaderNodeTexImage", {0: uv}, image=image).outputs["Color"])
+    return n.scl(out[0], tuple(1 / c for c in mean)), out[1]
+
+
+def asphalt(n, p):
+    """Two offset samples in irregular patches, so the 3 m tile never lines up."""
+    a, high_a = scan(n, "asphalt_02", p)
+    moved = n.n("ShaderNodeVectorMath", {0: p, 1: (1.37, 0.83, 0)}, operation="ADD")
+    turned = n.n("ShaderNodeVectorRotate", {"Vector": moved, "Angle": 0.12}, rotation_type="Z_AXIS")
+    b, high_b = scan(n, "asphalt_02", turned)
+    patch = n.rng(n.noise(p, 0.33, 3), 0.47, 0.53, 0, 1, True)
+    return n.mix(patch, a, b), n.mix(patch, high_a, high_b)
+
 
 def finish(n, mode, p, c):
     def noise(scale, amount=3):
@@ -128,8 +162,14 @@ def finish(n, mode, p, c):
         )
         slab_tint = n.hsv(base, v=n.rng(slab_var, 0.0, 1.0, 0.74, 1.20))
         grimy = n.mix(speckle, slab_tint, (0.032, 0.030, 0.028, 1.0))
-        base = n.hsv(grimy, v=n.rng(fine, 0.25, 0.75, 0.58, 1.28))
-        agg = n.m("MULTIPLY_ADD", fine, 0.68, n.m("MULTIPLY", grit, 0.32))
+        base = n.hsv(grimy, v=n.rng(fine, 0.25, 0.75, 0.82, 1.14))
+        # Every slab samples its own part of the scan. The jumps fall on the joints.
+        shift = n.n("ShaderNodeTexWhiteNoise", {"Vector": cell_p}).outputs["Color"]
+        place = n.n("ShaderNodeVectorMath", {0: p, 1: n.scl(shift, (2.1, 2.1, 0))}, operation="ADD")
+        stain, relief = scan(n, "gravel_concrete_03", place)
+        base = n.mix(1.0, base, stain, "MULTIPLY")
+        agg = n.m("MULTIPLY_ADD", fine, 0.40, n.m("MULTIPLY", grit, 0.20))
+        agg = n.m("MULTIPLY_ADD", relief, 0.55, agg)
         h = n.m("SUBTRACT", n.m("MULTIPLY", agg, n.rng(dry, 0.0, 1.0, 0.10, 1.0)), edge)
         return (
             n.mix(edge, base, (0.014, 0.012, 0.010, 1)),

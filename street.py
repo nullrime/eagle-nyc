@@ -640,16 +640,6 @@ def cart():
     g.rod(yellow, (0.24, -0.86, 1.46), (0.24, -0.86, 1.505), 0.018, 8, 0.004)
     g.rod(W.red, (0.24, -0.78, 1.31), (0.24, -0.78, 1.46), 0.026, 10)
     g.rod(W.red, (0.24, -0.78, 1.46), (0.24, -0.78, 1.505), 0.018, 8, 0.004)
-    # Subtle rising steam wisps above steam-table pan (well inside umbrella envelope)
-    for idx, (px, py, ph) in enumerate([(-0.18, 0.05, 0.48), (-0.06, 0.22, 0.38), (-0.22, -0.14, 0.42)]):
-        g.rod(
-            W.foam,
-            (px, py, 1.33),
-            (px + 0.03 * (idx - 1), py - 0.02, 1.33 + ph),
-            0.035,
-            8,
-            0.095,
-        )
     o = g.done("Lunch cart • stainless and vinyl")
     o.location = (X, Y, GROUND)
     text("HOT DOGS", 0, -1.181, 1.88, 0.249, led, parent=o)
@@ -748,3 +738,6 @@ def stage(sc):
     extras.shops()
     extras.flyby()
     extras.square()
+    import life
+
+    life.stage()
