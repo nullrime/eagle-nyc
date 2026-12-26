@@ -4,6 +4,7 @@ from pathlib import Path
 import gzip, json, math, collections
 
 ROOT = Path(__file__).parent / "data"
+STREET = 15.0
 
 
 def layer(name):
@@ -57,7 +58,8 @@ def load():
             i = max(hits, key=lambda i: bins[i][2])
             parts[i].append(part)
     for i, (bid, el, h, year, rings) in enumerate(bins):
-        el = el if el > 0 else 17
+        # The scene's ground is flat. Measure every height from the street, not from sea level.
+        el = STREET
         group = parts[i]
         # Never stretch a tower over its whole zoning lot. Retain the mapped podium.
         # The adjacent east podium shares 432 Park's 425.5 m BIN roof measurement.

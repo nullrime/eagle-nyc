@@ -1,10 +1,11 @@
 """Regression tests for landmark presence, heights and camera clearance."""
 
 import numpy as np
-from blocks import load, LANDMARKS, inside
+from blocks import load, LANDMARKS, STREET, inside
 from flight import FRAMES, FPS, pose, DURATION, GRAB, FOOD
 from timing import schedule, physical, PICKUP, review_frames
 from flight import dynamics, wing_motion
+import facades
 
 
 def timing():
@@ -35,6 +36,7 @@ def timing():
 
 def check():
     timing()
+    facades.check()
     samples = [dynamics(t) for t in np.arange(0, physical(DURATION), 0.01)]
     velocities = np.stack([v for _, v, a in samples])
     speeds = np.linalg.norm(velocities, axis=1)
@@ -99,9 +101,9 @@ def check():
         assert d > 2.5, (bid, d)
         mindist = min(mindist, d)
     assert count > 13000
-    for k, target in zip(LANDMARKS, [496.38, 452.68, 320.02, 313.16, 440.44]):
-        assert abs(maxima[k] - target) < 0.2, (k, maxima[k])
-        print(LANDMARKS[k], maxima[k], "m above vertical datum")
+    for k, target in zip(LANDMARKS, [472.0, 435.0, 306.0, 290.0, 425.5]):
+        assert abs(maxima[k] - STREET - target) < 0.2, (k, maxima[k])
+        print(LANDMARKS[k], round(maxima[k] - STREET, 1), "m above the street")
     print(
         count,
         "mass elements;",

@@ -1,7 +1,7 @@
 """Geometry and shading for a Midtown flyover at golden hour."""
 
 import bpy, random
-from math import ceil, cos, hypot, pi, radians, sin, tau
+from math import ceil, cos, hypot, pi, sin, tau
 import numpy as np
 from mathutils import Vector, Matrix
 from vendor.bl import mesh, obj, material, NT
@@ -13,6 +13,7 @@ rng = random.Random(274)
 U = rng.uniform
 pick = rng.choice
 M = []
+SKY_TURN, SKY_POWER = 0.0, 1.55
 
 
 def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
@@ -37,8 +38,11 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
         # Normal-aligned architectural window bays: deep dark Fresnel glass,
         # real floor spandrels, multi-pane mullions, and subtle suite-grouped
         # daytime office interiors (no isolated checkerboard emission squares).
-        h = U(3.35, 3.95)
-        w = U(1.55, 2.35)
+        from facades import LOOKS
+
+        look = LOOKS.get(name)
+        h = look.floor if look else U(3.35, 3.95)
+        w = look.bay if look else U(1.55, 2.35)
         if name == "432 Park • grid":
             h = w = 4.72
         xyz = n.n("ShaderNodeSeparateXYZ", {0: vec}).outputs
@@ -63,7 +67,12 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
         style = U(0.0, 1.0) if name != "432 Park • grid" else 0.2
         is_curtain = style >= 0.78
         is_ribbon = 0.45 <= style < 0.78
-        if is_curtain:
+        if look:
+            is_curtain = look.style == "curtain"
+            is_ribbon = look.style in ("ribbon", "balcony")
+            half_w = look.wide / 2
+            half_h = look.tall / 2 if look.style != "piers" else 0.44
+        elif is_curtain:
             half_w = U(0.44, 0.475)
             half_h = U(0.36, 0.42)
         elif is_ribbon:
@@ -343,7 +352,7 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
             },
         )
         base = n.mix(f, (0.002, 0.013, 0.027, 1), (0.017, 0.077, 0.089, 1))
-    if mode in {"roll", "grilled", "paper", "knit", "cloth", "walk", "brick"}:
+    if mode in {"roll", "grilled", "paper", "knit", "cloth", "walk", "brick", "masonry", "pane"}:
         from surfaces import finish
 
         base, rough, normal = finish(n, mode, vec, c)
@@ -713,70 +722,27 @@ def palette():
 
 
 def light(sc):
+    from blocks import ROOT
+
     world = bpy.data.worlds.new("Autumn afternoon")
     sc.world = world
     world.use_nodes = True
     n = NT(world.node_tree)
-    sky = n.n("ShaderNodeTexSky")
-    types = sky.bl_rna.properties["sky_type"].enum_items.keys()
-    # Blender 5 renamed NISHITA to SINGLE_SCATTERING. Its new default sky is brighter.
-    for choice in ["NISHITA", "SINGLE_SCATTERING", "MULTIPLE_SCATTERING"]:
-        if choice in types:
-            sky.sky_type = choice
-            break
-    sky.sun_elevation = radians(12.5)
-    sky.sun_rotation = radians(119)
-    sky.sun_disc = False
-    haze_density = "dust_density" if hasattr(sky, "dust_density") else "aerosol_density"
-    setattr(sky, haze_density, 2.2)
-    if hasattr(sky, "ozone_density"):
-        sky.ozone_density = 1.6
-    # Add a visible solar disc to the environment, and illuminate with one finite sun.
-    direction = Vector((0.93, -0.5, 0.215)).normalized()
-    ray = n.n("ShaderNodeNewGeometry").outputs["Incoming"]
-    dot = n.n(
-        "ShaderNodeVectorMath", {0: ray, 1: tuple(-direction)}, operation="DOT_PRODUCT"
-    ).outputs["Value"]
-    horizon_warm = n.m("MULTIPLY", n.m("POWER", n.m("MAXIMUM", dot, 0), 18), 0.55)
-    glow = n.m(
-        "ADD",
-        horizon_warm,
-        n.m(
-            "ADD",
-            n.m("MULTIPLY", n.m("POWER", n.m("MAXIMUM", dot, 0), 220), 5.5),
-            n.m("MULTIPLY", n.m("GREATER_THAN", dot, 0.99994), 120),
-        ),
-    )
-    # Fractal cloud layer projected on a virtual horizontal plane.
-    vertical = n.n("ShaderNodeSeparateXYZ", {0: ray}).outputs["Z"]
-    scale = n.m("DIVIDE", 1, n.m("MAXIMUM", 0.1, n.m("ABSOLUTE", vertical)))
-    uv = n.n("ShaderNodeVectorMath", {0: ray, "Scale": scale}, operation="SCALE")
-    clouds = n.n(
-        "ShaderNodeTexNoise",
-        {
-            "Vector": uv,
-            "Scale": 1.26,
-            "Detail": 7.0,
-            "Roughness": 0.56,
-            "Distortion": 0.36,
-        },
-    ).outputs["Fac"]
-    f = n.m(
-        "MULTIPLY",
-        n.rng(clouds, 0.39, 0.61, 0, 0.92, True),
-        n.rng(n.m("ABSOLUTE", vertical), 0, 0.26, 0, 1),
-    )
-    c = n.mix(n.rng(clouds, 0.36, 0.69), (3.45, 3.62, 3.90, 1), (0.26, 0.48, 0.84, 1))
-    env = n.mix(f, sky, c)
-    env = n.mix(glow, env, (1.0, 0.56, 0.20, 1), "ADD")
+    # A photographed overcast sky (CC0, Poly Haven). Its cloud detail also lights
+    # the street and fills every window and puddle reflection.
+    photo = bpy.data.images.load(str(ROOT / "overcast_soil_puresky.exr"), check_existing=True)
+    turn = n.n("ShaderNodeMapping", {0: n.n("ShaderNodeTexCoord").outputs["Generated"], "Rotation": (0, 0, SKY_TURN)})
+    clouds = n.n("ShaderNodeTexEnvironment", {0: turn.outputs[0]}, image=photo).outputs[0]
     n.n(
         "ShaderNodeOutputWorld",
-        {"Surface": n.n("ShaderNodeBackground", {"Color": env, "Strength": 1.08})},
+        {"Surface": n.n("ShaderNodeBackground", {"Color": clouds, "Strength": SKY_POWER})},
     )
+    # The brightest break in the cloud, as soft directional light.
+    direction = Vector((0.93, -0.5, 0.45)).normalized()
     data = bpy.data.lights.new("Raking sun", "SUN")
-    data.energy = 5.4
-    data.angle = 0.058
-    data.color = (1.0, 0.72, 0.46)
+    data.energy = 1.5
+    data.angle = 0.60
+    data.color = (1.0, 0.89, 0.76)
     sun = obj(data)
     sun.rotation_euler = direction.to_track_quat("Z", "Y").to_euler()
     # Physical overcast post-rain aerial perspective via zero-noise Mist pass
@@ -902,20 +868,19 @@ def polygon(g, m, rings, z):
 
 
 def skyline():
-    import blocks
+    import blocks, facades
 
     g = Batch()
-    for i, (bid, year, rings, base, top, surface) in enumerate(blocks.load()):
+    masses = list(blocks.load())
+    # Every section of a building shares one look, chosen by its full height.
+    top_of = {}
+    for bid, _, _, _, top, _ in masses:
+        top_of[bid] = max(top, top_of.get(bid, 0))
+    for i, (bid, year, rings, base, top, surface) in enumerate(masses):
         if i % 900 == 899:
             g.done("NYC • mapped roofs")
         special = bid in blocks.LANDMARKS
-        mat = builds[
-            (int(bid) % 8)
-            if top < 104 or (year and int(float(year)) < 1950)
-            else (8 + int(bid) % 4)
-        ]
-        if surface == "glass":
-            mat = builds[9]
+        mat = 0 if special else facades.material(bid, year, top_of[bid])
         if special:
             mat = {
                 "1090180": builds[9],
@@ -1149,6 +1114,9 @@ def build(sc):
     palette()
     light(sc)
     skyline()
+    import facades
+
+    facades.relief()
     landscape()
     eagle(sc)
     from street import stage

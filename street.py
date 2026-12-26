@@ -703,9 +703,10 @@ def avenue_facades():
         tx, ty = (x - u) / length, (y - v) / length
         # Ground-floor storefront cornice band (aligned to z = GROUND + 4.9 m retail transition)
         # and parapet coping: shallow relief so the bands stay clean and subtle.
-        for z, depth, height in [
-            (base_z, 0.18, 0.36),
-            (top + 0.06, 0.20, 0.40),
+        # Walls near the flight path carry their own modeled trim above the storefronts.
+        modeled = 0.5 * (v + y) < 700
+        for z, depth, height in [(base_z, 0.44 if modeled else 0.18, 0.36), (top + 0.06, 0.20, 0.40)][
+            : 1 if modeled else 2
         ]:
             ox, oy = nx * depth, ny * depth
             hz = height * 0.5
@@ -720,6 +721,8 @@ def avenue_facades():
             g.face(trim, p3, p2, q2, q3)
             g.face(trim, q0, q1, q2, q3)
             g.face(trim, p0, p3, p2, p1)
+        if modeled:
+            continue
         # Shallow corner pilasters: ~0.17 m relief, ~0.48 m face width, palette-matched trim.
         # Skip collinear footprint joints so mid-wall columns do not slice the facade.
         relief, embed, face_w = 0.17, 0.06, 0.48

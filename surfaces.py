@@ -72,6 +72,36 @@ def finish(n, mode, p, c):
         rough = n.rng(damp, 0.0, 1.0, 0.50, 0.80)
         h = n.m("MULTIPLY_ADD", brick.outputs["Fac"], -0.88, noise(110, 4))
         return base, rough, n.bump(h, 0.0075, 0.64)
+    if mode == "pane":
+        # Float glass is never perfectly flat.
+        return (*c, 1), 0.035, n.bump(noise(0.55, 2), 0.010, 0.22)
+    if mode == "masonry":
+        # Brick courses along whichever wall this is, with rain streaks and soot.
+        nrm = n.n("ShaderNodeSeparateXYZ", {0: n.n("ShaderNodeNewGeometry").outputs["True Normal"]}).outputs
+        facing_x = n.m("GREATER_THAN", n.m("ABSOLUTE", nrm[0]), n.m("ABSOLUTE", nrm[1]))
+        along = n.m("MULTIPLY_ADD", facing_x, n.m("SUBTRACT", v, u), u)
+        brick = n.n(
+            "ShaderNodeTexBrick",
+            {
+                "Vector": n.n("ShaderNodeCombineXYZ", {0: along, 1: z}),
+                "Scale": 1.0,
+                "Mortar Size": 0.005,
+                "Mortar Smooth": 0.2,
+                "Color1": (*(i * 0.76 for i in c), 1),
+                "Color2": (*(i * 1.20 for i in c), 1),
+                "Mortar": (*(0.55 * i + 0.07 for i in c), 1),
+                "Brick Width": 0.21,
+                "Row Height": 0.068,
+            },
+            offset=0.5,
+            offset_frequency=2,
+        )
+        streak = n.noise(n.scl(p, (1.5, 1.5, 0.07)), 1.3, 5, 0.62)
+        patch = noise(0.23, 4)
+        tone = n.m("MULTIPLY", n.rng(streak, 0.30, 0.72, 0.62, 1.10), n.rng(patch, 0.3, 0.7, 0.86, 1.12))
+        base = n.hsv(brick.outputs[0], v=tone)
+        h = n.m("MULTIPLY_ADD", brick.outputs["Fac"], -0.7, noise(70, 3))
+        return base, n.rng(streak, 0.3, 0.7, 0.68, 0.92), n.bump(h, 0.006, 0.6)
     if mode == "paper":
         # Alternating checks continue across the creases and waxed side walls.
         x = n.m("GREATER_THAN", lines(n.m("ADD", u, v), 0.025), 0.5)

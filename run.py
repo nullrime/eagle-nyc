@@ -20,6 +20,7 @@ def build_id_sources():
     return [
         *py,
         *sorted((ROOT / "data").glob("*.jpg"), key=lambda p: p.name),
+        *sorted((ROOT / "data").glob("*.exr"), key=lambda p: p.name),
         ROOT / "data" / "lunch.npz",
         *sorted((ROOT / "data").glob("*.gz"), key=lambda p: p.name),
     ]
