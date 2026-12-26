@@ -47,6 +47,15 @@ Save the [second OSM map extract](https://api.openstreetmap.org/api/0.6/map.json
 - The current shot adds animated pupil and lid shading on the scan, modeled eyeglass frames and a ribbed knit cap. The eyes and accessories are artistic additions. The scan files themselves have not changed.
 - These files are independent of `prepare.py`. Keep both alongside the city extracts. Include the attribution, license link and modification notice with reused assets or renders. For a video, the description can link here for source details.
 
+## Street surfaces
+
+Two photo-scanned materials from [Poly Haven](https://polyhaven.com/license), released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/). The files are the unmodified 1K JPG color and displacement maps.
+
+- [Asphalt 02](https://polyhaven.com/a/asphalt_02) by Rob Tuytel, 3 m wide, on the roadway: `data/asphalt_02_diff.jpg` and `data/asphalt_02_disp.jpg`.
+- [Gravel Concrete 03](https://polyhaven.com/a/gravel_concrete_03) by Charlotte Baglioni, 2.1 m wide, on the sidewalk: `data/gravel_concrete_03_diff.jpg` and `data/gravel_concrete_03_disp.jpg`.
+
+The scans add stains, cracks and relief to the procedural materials, which still set the overall color and wetness. They were not photographed on Seventh Avenue.
+
 ## Portrait
 
 Save the [MakeHuman base mesh](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj) as `base.obj` when rebuilding. Its header records its [CC0 release](https://creativecommons.org/publicdomain/zero/1.0/) by Data Collection AB, Joel Palmius and Jonas Hauquier in 2020. The distributed `portrait.json.gz` contains only the head crop. This crop belongs to the earlier procedural character study.

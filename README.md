@@ -138,6 +138,10 @@ The avenue has four moving lanes. Taxis, sedans and crossovers run at 5.75–8.3
 
 `bash fly.command verify` checks the approach, the hand and talons, then evaluates both axles of the nearest moving taxi at every frame from 421 to 541. The test compares wheel travel with road distance and checks that the car follows the scene clock. It also checks the camera against moving car bounds from frames 361–570 and tests the animated wings for intersections near the West 57th Street signal and the cart.
 
+### Scanned pavement
+
+The roadway and sidewalk combine the procedural wet materials with two CC0 [Poly Haven](https://polyhaven.com) scans. Each sidewalk slab samples a different part of the concrete. The asphalt blends two offset samples to hide its 3 m tile. Damp areas follow the relief, and standing water stays flat. See [sources](DATA.md#street-surfaces).
+
 ### Pigeons and steam
 
 [![Pigeons breaking away from the curb as the eagle dives](pigeons.gif)](pigeons.gif)
