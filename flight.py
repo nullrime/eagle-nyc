@@ -495,6 +495,20 @@ def mixdown(file, seconds=DURATION):
             np.tanh((cue(b) - t) * 2),
         )
     add((0.018 * hiss(780) + 0.025 * hiss(189)) * env(56, 9))
+    # Pigeons clap their wings on the first strokes, then the flock fades away.
+    from flock import birds
+
+    noise = hiss(3100) + 0.6 * hiss(900)
+    for bird in birds():
+        pan = float(np.clip((bird.home[0] - 262.2) * 0.4, -0.2, 0.7))
+        for k in range(12):
+            aloft = (k + 0.25) / bird.beat
+            b = float(cue(bird.flush + aloft))
+            idx = slice(max(0, int((b - 0.03) * rate)), min(n, int((b + 0.05) * rate)))
+            clap = 0.030 * math.exp(-aloft / 0.45) * noise[idx]
+            clap *= np.exp(-(((t[idx] - b) / 0.011) ** 2))
+            m[idx, 0] += clap * math.sqrt(0.5 - 0.48 * pan)
+            m[idx, 1] += clap * math.sqrt(0.5 + 0.48 * pan)
     m *= np.clip(np.minimum(t * 4, (seconds - t) * 2), 0, 1)[:, None]
     with wave.open(str(file), "wb") as w:
         w.setparams((2, 2, rate, 0, "NONE", "NONE"))

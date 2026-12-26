@@ -6,7 +6,7 @@ from mathutils import Vector
 from mathutils.bvhtree import BVHTree
 
 from flight import FOOD
-from timing import FPS, PICKUP
+from timing import FPS, PICKUP, physical
 
 
 def check():
@@ -110,7 +110,6 @@ def check_traffic(sc):
     """Measure road travel and unwrapped axle angles on Blender's timeline."""
     import vehicles
     import street
-    from timing import physical
 
     vehicles.traffic()
     # Follow the moving taxi closest to the pickup.
@@ -207,3 +206,69 @@ def check_wings(sc):
     print(
         f"Street • minimum eye distance to moving car boxes {closest:.2f} m, no sampled wing contacts with pole or cart"
     )
+
+    check_flock(sc, static, cars)
+
+
+def check_flock(sc, static, cars):
+    """Keep the pigeons off the lens, out of the scenery and away from his face."""
+    import street
+    from flight import pose
+    from flock import birds, GONE
+
+    street.carnegie()
+    hall = [
+        o
+        for o in sc.objects
+        if o.type == "MESH" and o.name.startswith("Carnegie")
+    ]
+    assert hall
+    sc.view_layers[0].update()
+    solids = static + [
+        BVHTree.FromPolygons(
+            [o.matrix_world @ v.co for v in o.data.vertices],
+            [p.vertices[:] for p in o.data.polygons],
+        )
+        for o in hall + [bpy.data.objects["Customer scan"]]
+    ]
+    tops = {o.name: max(c[2] for c in o.bound_box) for o in cars}
+    flock = birds()
+    eye_gap = wall_gap = car_gap = float("inf")
+    for frame in range(400, 601):
+        t = float(physical((frame - 1) / FPS))
+        eye, rotation, *_ = pose(t)
+        sc.frame_set(frame)
+        for i, bird in enumerate(flock):
+            aloft = t - bird.flush
+            if aloft > GONE:
+                continue
+            # Middle of the body, above the feet.
+            p = bird.position(t) + [0, 0, 0.17]
+            eye_gap = min(eye_gap, float(np.linalg.norm(p - eye)))
+            if 445 <= frame <= 505:
+                # Nothing may cross the lunch while the talons reach for it.
+                a, b = rotation.T @ (p - eye), rotation.T @ (FOOD - eye)
+                if a[2] < 0 and np.linalg.norm(a) < np.linalg.norm(b) + 0.5:
+                    cosine = a @ b / np.linalg.norm(a) / np.linalg.norm(b)
+                    assert cosine < np.cos(np.radians(12)), (frame, i)
+            if aloft < 0.25:
+                continue
+            for tree_ in solids:
+                hit = tree_.find_nearest(Vector(p), 1.0)
+                if hit[0] is not None:
+                    wall_gap = min(wall_gap, hit[3])
+            for car in cars:
+                d = Vector(p) - car.location
+                gap = Vector(
+                    (
+                        max(0, abs(d.x) - 1.15),
+                        max(0, abs(d.y) - 2.46),
+                        max(0, d.z - tops[car.name]),
+                    )
+                ).length
+                car_gap = min(car_gap, gap)
+    print(
+        f"Pigeons • nearest to the eye {eye_gap:.2f} m, scenery {wall_gap:.2f} m, moving cars {car_gap:.2f} m"
+    )
+    # The longest primary reaches less than 1.6 m. A pigeon's wing is 0.33 m.
+    assert eye_gap > 1.95 and wall_gap > 0.33 and car_gap > 0.33
