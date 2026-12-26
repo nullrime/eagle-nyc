@@ -138,6 +138,16 @@ The avenue has four moving lanes. Taxis, sedans and crossovers run at 5.75–8.3
 
 `bash fly.command verify` checks the approach, the hand and talons, then evaluates both axles of the nearest moving taxi at every frame from 421 to 541. The test compares wheel travel with road distance and checks that the car follows the scene clock. It also checks the camera against moving car bounds from frames 361–570 and tests the animated wings for intersections near the West 57th Street signal and the cart.
 
+### Pigeons and steam
+
+[![Pigeons breaking away from the curb as the eagle dives](pigeons.gif)](pigeons.gif)
+
+Seventeen pigeons feed beside the lunch line. They scatter from about 14 s of flight, nearest birds first, and most break across the avenue. Eleven more behind the cart are still taking off when the talons close. Each bird has a hinged shoulder and wrist beating at about 8.6 strokes per second, so the slow-motion ramp shows single wingbeats. The first strokes clap in the soundtrack. `flock.py` holds the flight paths and `life.py` builds the birds. The paths are choreographed, with no flocking simulation.
+
+Steam rises from the cart, an orange and white stack on the avenue and three manholes. It uses overlapping soft cards that face the camera, which avoids volume noise at low sample counts. The stack's position is fictional.
+
+`bash fly.command verify` checks the flock at every frame from 400 through 600. It measures the distance to the camera, the scenery and moving cars, and confirms that no bird crosses in front of the food from frame 445 through 505.
+
 ### Longer route
 
 For an extended flight through Times Square, add `--seconds 90` to each command. The first 20 seconds follow the same route. The extension brings the total to 2,700 frames in a separate `90s` folder. Its benchmark uses eleven frames.
