@@ -389,6 +389,17 @@ def carnegie():
     import hall
 
     g = Batch()
+    # Height, thickness and projection of the belt courses and upper cornice.
+    courses = [
+        (4.9, 0.55, -0.14),
+        (7.2, 0.22, -0.13),
+        (8.0, 0.37, -0.16),
+        (15.6, 0.39, -0.15),
+        (21.0, 0.49, -0.17),
+        (25.9, 0.34, -0.15),
+        (32.0, 0.66, -0.22),
+        (38.0, 1.30, -0.34),
+    ]
     # SE corner. The Renaissance arches turn the corner onto Seventh Avenue.
     for angle, width, base in [
         (0, 45.6, (213.2, 225.18, GROUND)),
@@ -402,16 +413,7 @@ def carnegie():
         g.box(plinth, width / 2, -0.06, 0.36, width, 0.56, 0.72)
         g.box(stone, width / 2, -0.14, 0.76, width, 0.52, 0.12)
         # Horizontal terracotta belt courses & upper cornice
-        for z, h, proj in [
-            (4.9, 0.55, -0.14),
-            (7.2, 0.22, -0.13),
-            (8.0, 0.37, -0.16),
-            (15.6, 0.39, -0.15),
-            (21.0, 0.49, -0.17),
-            (25.9, 0.34, -0.15),
-            (32.0, 0.66, -0.22),
-            (38.0, 1.30, -0.34),
-        ]:
+        for z, h, proj in courses:
             g.box(stone, width / 2, proj, z, width, 0.54, h)
         # Dentil blocks beneath the main ground-story belt course (z = 4.55)
         for dx in range(int(width / 0.55)):
@@ -522,6 +524,24 @@ def carnegie():
         ob.location = base
         ob.rotation_euler.z = angle
         hall.lettering(signs, ob)
+
+    # The two walls stop short of each other. A pier of alternating quoins closes
+    # the corner and carries each belt course around it.
+    def corner(mat, z, h, out, back=0.50):
+        x0, x1 = 258.80 - back, 259.28 + out
+        y0, y1 = 225.18 - out, 225.27 + back
+        g.box(mat, (x0 + x1) / 2, (y0 + y1) / 2, GROUND + z, x1 - x0, y1 - y0, h)
+
+    corner(stone, 20.02, 40.04, 0.205, 0.34)
+    blocks = 56
+    for k in range(blocks):
+        corner(stone, (k + 0.5) * 40 / blocks, 40 / blocks - 0.035, 0.235, 0.50 if k % 2 else 0.38)
+    corner(plinth, 0.36, 0.72, 0.36)
+    # Slightly taller than the wall's sill. Faces at the same height render black.
+    corner(stone, 0.77, 0.15, 0.42, 0.53)
+    for z, h, proj in courses:
+        corner(stone, z, h + 0.02, 0.29 - proj)
+    g.done("Carnegie Hall • corner quoins")
 
 
 def cart():
