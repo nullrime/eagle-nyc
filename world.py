@@ -1,6 +1,6 @@
 """Geometry and shading for a Midtown flyover at golden hour."""
 
-import bpy, random
+import bpy, random, sys
 from math import ceil, cos, hypot, pi, sin, tau
 import numpy as np
 from mathutils import Vector, Matrix
@@ -302,8 +302,10 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
         base = n.mix(fallen, turf, leaf)
         normal = n.bump(noise(48, d=3), 0.02, 0.5)
     if mode == "wet":
-        puddle_noise = noise(0.28, d=6)
-        puddle_mask = n.rng(puddle_noise, 0.42, 0.54, 1.0, 0.0, True)
+        # Water stands in shallow wheel ruts and dips. Everywhere else is evenly damp.
+        rut = n.scl(vec, (0.62, 0.20, 1.0))
+        low = n.m("MULTIPLY_ADD", noise(1.9, d=4), 0.22, n.m("MULTIPLY", noise(0.62, rut, d=3), 0.78))
+        puddle_mask = n.rng(low, 0.365, 0.435, 0.0, 1.0, True)
         tracks = noise(1.6, n.scl(vec, (0.75, 0.09, 1.0)), d=4)
         agg = noise(78, d=4)
         polish = n.m(
@@ -311,7 +313,7 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
             n.m("SUBTRACT", 1.0, puddle_mask),
             n.rng(tracks, 0.38, 0.68, 0.0, 0.62, True),
         )
-        rough = n.rng(polish, 0.0, 1.0, 0.52, 0.055)
+        rough = n.rng(polish, 0.0, 1.0, 0.50, 0.06)
         grit = n.mix(tracks, (*(i * 0.85 for i in c), 1), (*(i * 1.25 for i in c), 1))
         from surfaces import asphalt as scanned_asphalt
 
@@ -371,6 +373,8 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
         "Emission Color": glow,
         "Emission Strength": emit,
     }
+    if mode == "lawn":
+        inputs["Specular IOR Level"] = 0.12
     if mode == "facade":
         inputs["IOR"] = 1.52
         inputs["Specular IOR Level"] = 0.80
@@ -427,8 +431,8 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
             normal = n.bump(skin_n, 0.00025, 0.18)
     if mode == "wet":
         inputs["IOR"] = 1.48
-        inputs["Coat Weight"] = n.rng(puddle_mask, 0, 1, 0.96, 0.32)
-        inputs["Coat Roughness"] = n.rng(puddle_mask, 0, 1, 0.02, 0.24)
+        inputs["Coat Weight"] = n.rng(puddle_mask, 0, 1, 0.96, 0.50)
+        inputs["Coat Roughness"] = n.rng(puddle_mask, 0, 1, 0.02, 0.21)
         # Damp film follows the stones. Standing water stays flat because the
         # height is zero there.
         inputs["Coat Normal"] = normal
@@ -995,9 +999,10 @@ def landscape():
     from blocks import layer, inside, center
     from vendor.bl import scatter
     from collections import defaultdict
+    from park import WALL as WALL_LINE
 
     g = Batch()
-    grass = solid("Meadow", (0.082, 0.108, 0.034), 0.85, mode="lawn")
+    grass = solid("Meadow", (0.066, 0.080, 0.021), 0.9, mode="lawn")
     gravel = solid("Footpaths", (0.39, 0.293, 0.177))
     g.box(concrete, 0, 0, 7.36, 5700, 6900, 14.7)
     park = [(-320, 28), (500, 23), (487, -1550), (-335, -1550)]
@@ -1099,6 +1104,26 @@ def landscape():
             continue
         locs.append((x, y, 14.75))
         scales.append(U(0.6, 1.39))
+    # The inventory also misses the wooded edge along Central Park South.
+    import park as edge
+
+    def free(x, y):
+        if y < WALL_LINE and not inside((x, y), park):
+            return False
+        a, b = int(x // 20), int(y // 20)
+        return not any(
+            (x - X) ** 2 + (y - Y) ** 2 < (w + (2.2 if y < WALL_LINE else 0)) ** 2
+            for h in range(a - 1, a + 2)
+            for l in range(b - 1, b + 2)
+            for X, Y, w in roads[h, l]
+        ) and not any(p[0] and inside((x, y), p[0]) for p in ponds)
+
+    taken = [(x, y) for x, y, _ in locs if -80 < x < 540 and -200 < y < 30]
+    for x, y, s in edge.spots(free):
+        if all((x - a) ** 2 + (y - b) ** 2 > 25 for a, b in taken):
+            locs.append((x, y, 14.75))
+            scales.append(s)
+    edge.furniture(sys.modules[__name__])
     scatter(
         "Autumn • trees",
         prototypes,

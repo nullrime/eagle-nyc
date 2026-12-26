@@ -1,7 +1,7 @@
 """Real-scale NYC DOT street corridor & Carnegie Hall set dressing. +Y follows Seventh Avenue south."""
 
 import random, bpy
-from math import sin, cos, pi, tau
+from math import ceil, sin, cos, pi, tau
 from world import Batch, solid
 import world as W
 from vendor.bl import obj
@@ -385,6 +385,47 @@ def paving():
     g.done("Wet street • crosswalks and signal heads")
 
 
+def repairs():
+    """Utility cuts, plates and sealed cracks. No Manhattan avenue is one clean surface."""
+    import random
+
+    r = random.Random(811)
+    g = Batch()
+    fresh = W.solid("Fresh patch", (0.019, 0.021, 0.025), mode="wet")
+    worn = W.solid("Worn patch", (0.056, 0.058, 0.060), mode="wet")
+    seal = W.solid("Crack sealant", (0.008, 0.008, 0.009), 0.32)
+    plate = W.solid("Road plate", (0.085, 0.070, 0.058), 0.42, 0.6)
+
+    def strip(m, x0, x1, y0, y1, lift):
+        n = max(1, ceil((x1 - x0) / 0.8))
+        for i in range(n):
+            a, b = x0 + (x1 - x0) * i / n, x0 + (x1 - x0) * (i + 1) / n
+            g.face(m, *((mid(y) + x, y, road_z(x) + lift) for x, y in ((a, y0), (b, y0), (b, y1), (a, y1))))
+
+    for _ in range(95):
+        y, x = r.uniform(64, 900), r.uniform(-6.6, 5.4)
+        long = r.random() < 0.55
+        dx, dy = (r.uniform(0.7, 1.5), r.uniform(4, 19)) if long else (r.uniform(1.2, 3.1), r.uniform(1.2, 3.6))
+        x1 = min(7.0, x + dx)
+        strip(fresh if r.random() < 0.6 else worn, x, x1, y, y + dy, 0.004)
+        for s in ((x - 0.03, x + 0.03, y, y + dy), (x1 - 0.03, x1 + 0.03, y, y + dy),
+                  (x, x1, y - 0.03, y + 0.03), (x, x1, y + dy - 0.03, y + dy + 0.03)):
+            strip(seal, *s, 0.0055)
+    for _ in range(150):
+        x, y = r.uniform(-6.8, 6.8), r.uniform(60, 700)
+        across = r.random() < 0.4
+        for _ in range(r.randint(4, 12)):
+            u = max(-7, min(7, x + (r.uniform(0.4, 0.9) if across else r.uniform(-0.16, 0.16))))
+            v = y + (r.uniform(-0.2, 0.2) if across else r.uniform(0.5, 1.2))
+            nx, ny = (0.0, 0.022) if across else (0.022, 0.0)
+            g.face(seal, *((mid(q) + p, q, road_z(p) + 0.006) for p, q in (
+                (x - nx, y - ny), (u - nx, v - ny), (u + nx, v + ny), (x + nx, y + ny))))
+            x, y = u, v
+    for y, x in ((150.0, -3.2), (339.0, 1.4), (471.0, -5.0)):
+        strip(plate, x, x + 2.4, y, y + 3.0, 0.026)
+    g.done("Seventh Avenue • pavement repairs")
+
+
 def carnegie():
     import hall
 
@@ -748,6 +789,7 @@ def avenue_facades():
 def stage(sc):
     palette()
     paving()
+    repairs()
     carnegie()
     avenue_facades()
     cart()

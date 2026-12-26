@@ -274,9 +274,18 @@ def relief():
         ground = low <= STREET + 0.1
         z0 = low + (5.1 if ground else 0.0)
         z1 = top
-        parapet = min(1.1, (z1 - z0) * 0.2)
-        floors = max(1, round((z1 - z0 - parapet) / k.floor))
-        fh = (z1 - z0 - parapet) / floors
+        # One floor grid per building keeps its separate mapped sections level.
+        fh = k.floor
+        datum = STREET + 5.1
+        first = datum + math.ceil((z0 - datum) / fh - 1e-6) * fh
+        floors = int((z1 - 0.8 - first) // fh)
+        if floors < 1:
+            w.slab(body, 0.0, L, 0.0, 0.3, z0, z1)
+            continue
+        if first > z0 + 0.01:
+            w.slab(body, 0.0, L, 0.0, 0.3 if k.style in ("punched", "loft") else 0.22, z0, first)
+            z0 = first
+        parapet = z1 - z0 - floors * fh
         bays = max(1, round(L / k.bay))
         bw = L / bays
         F, B = np.meshgrid(np.arange(floors), np.arange(bays), indexing="ij")
@@ -353,7 +362,7 @@ def relief():
             glazing(X, X + bw, 0.06, q0, q1, panes, 0.42, 0.05)
             edge = np.arange(bays + 1) * bw
             es, qs = np.meshgrid(edge, fl)
-            thick = np.where((es / bw).round() % 4 == 0, 0.30, 0.045)
+            thick = np.where((es / bw).round() % 4 == 0, 0.30 if L > 7 and k.style == "ribbon" else 0.045, 0.045)
             m = np.where(thick > 0.1, body, alloy)
             w.slab(m, np.clip(es - thick, 0, L), np.clip(es + thick, 0, L), 0.06,
                    np.where(thick > 0.1, D - 0.02, 0.12), z0 + qs * fh + 0.27 * fh, z0 + qs * fh + 0.27 * fh + wh)
