@@ -20,20 +20,28 @@ def check():
     street.palette()
     action.stage()
     objects = bpy.data.objects
-    body = objects["Customer scan"]
-    fingers = objects["Fingers and thumb"]
+    body = objects["Customer"]
+    # The render-time subdivision is off here, so vertices match the stored mesh.
+    grip_group = body.vertex_groups["hand"].index
+    held = {v.index for v in body.data.vertices for g in v.groups if g.group == grip_group and g.weight > 0.5}
+    fingers = [p.vertices[:] for p in body.data.polygons if all(i in held for i in p.vertices)]
+    assert len(fingers) > 300
     toes = [o for o in objects if o.name.startswith("Curved talon")]
     assert len(toes) == 4
     assert len(body.data.uv_layers) == 1
     assert not body.data.validate()
     for name in (
-        "Forearm",
-        "Fingers and thumb",
+        "Beard and brows",
+        "Cap and glasses",
         "Scaled ankle",
         "Lunch • mustard and bun",
     ):
         assert not objects[name].data.validate(), name
     dg = bpy.context.evaluated_depsgraph_get()
+    from customer import source
+
+    J = source()["joint"]
+    arm = (J["elbow"] - J["shoulder"]).length, (J["wrist"] - J["elbow"]).length
     contact = PICKUP * FPS + 1
     sc.frame_set(contact)
     target = Vector(FOOD)
@@ -62,11 +70,9 @@ def check():
         assert (paper - grip).length < 0.00015, frame
         elbow = objects["Elbow"].matrix_world.translation
         shoulder = objects["Upper arm"].matrix_world.translation
-        assert abs((elbow - shoulder).length - 0.316) < 0.00015
-        assert (
-            abs((objects["Bend wrist"].matrix_world.translation - elbow).length - 0.298)
-            < 0.00015
-        )
+        assert abs((elbow - shoulder).length - arm[0]) < 0.00015
+        heel = objects["Palm heel"].matrix_world.translation
+        assert abs((heel - elbow).length - arm[1]) < 0.00015
         if frame <= contact:
             assert (meal - paper).length < 0.00015, frame
             lift.append(meal.z)
@@ -86,7 +92,8 @@ def check():
                     [p.vertices[:] for p in ob.data.polygons],
                 )
 
-            hand = tree(fingers)
+            skin = body.evaluated_get(dg)
+            hand = BVHTree.FromPolygons([body.matrix_world @ v.co for v in skin.data.vertices], fingers)
             for toe in toes:
                 if tree(toe).overlap(hand):
                     hits.append((frame, toe.name))
@@ -229,7 +236,7 @@ def check_flock(sc, static, cars):
             [o.matrix_world @ v.co for v in o.data.vertices],
             [p.vertices[:] for p in o.data.polygons],
         )
-        for o in hall + [bpy.data.objects["Customer scan"]]
+        for o in hall + [bpy.data.objects["Customer"]]
     ]
     tops = {o.name: max(c[2] for c in o.bound_box) for o in cars}
     flock = birds()

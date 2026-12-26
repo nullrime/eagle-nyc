@@ -2,21 +2,17 @@
 
 A 20-second eagle’s-eye shot made in Blender Cycles. Start just inside Central Park, descend along Seventh Avenue, cross West 57th Street beside Carnegie Hall and snatch a hot dog from a passerby. The eagle climbs away above the traffic in a single continuous shot.
 
-[Watch the 20-second motion test with audio](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/preview.mp4) · [Download MP4](https://github.com/nullrime/eagle-nyc/raw/refs/heads/main/preview.mp4)
+[Watch the rough 20-second preview, with sound](preview.mp4)
 
-[Watch the grab at 30 fps](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/snatch.mp4) · [Watch the GIF](braking.gif) · [Compare the old and new renders](comparison.jpg)
-
-This 480 × 270 preview uses 215 distinct Cycles frames. Frames 406–505 play at 30 distinct frames per second. The lead-in and recovery use 15, with 6 over the rest of the route. Playback is always 30 fps. The slow-motion effect at the catch is part of the animation. Both moving traffic and the bird follow that timing.
-
-[![Six test frames, from the helicopter to the pickup on Seventh Avenue](preview.jpg)](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/preview.mp4)
-
-Map data © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) and [NYC Open Data](https://data.cityofnewyork.us/d/5zhs-2jue). Building positions, outlines and heights are mapped. Many facade colors are too. Window layouts, shopfronts, signs, people, vehicles and weather are modeled interpretations. See [data and limitations](DATA.md).
+The preview is small and has only six frames per second. It shows the route, the timing and the sound, not the final picture quality.
 
 ## Current look
 
-[![The park edge, Seventh Avenue, the pigeons and the grab](stills.jpg)](stills.jpg)
+[![The park edge, Seventh Avenue, Carnegie Hall and the hot dog cart](stills.jpg)](stills.jpg)
 
-Four 720p test stills with 10 samples per pixel. The final render is sharper. The videos and other pictures on this page show an earlier version.
+Four 960 × 540 test stills with 16 samples per pixel. The final render is sharper.
+
+Building positions, outlines, heights, roof sections, streets and park paths come from New York City's own surveys. Window layouts, shopfronts, signs, people, vehicles and weather are modeled interpretations. Everything in the picture is CC0, public city data or made for this project, so the film needs no credit line. See [data and limitations](DATA.md).
 
 ## Render the film on your Mac
 
@@ -89,58 +85,27 @@ Almost all of this is Cycles tracing light on the GPU. Building the city takes a
 ### If something goes wrong
 
 - **"Install Blender" message:** Blender is not in Applications. Move it there, or run `export BLENDER=/path/to/Blender.app/Contents/MacOS/Blender` first.
-- **"Different code or Blender version":** something changed since that folder was started. Use a new folder, such as `--out output/film2`.
+- **"Different code or Blender version":** something changed since that folder was started. Use a new folder, such as `--out output/film2`. Pictures made with an older version cannot be mixed with new ones.
 - **"Requested GPU unavailable":** check that you installed the Apple Silicon version of Blender, not the Intel one.
 - **"Less than 1 GiB free":** clear some space and run the same command again.
 - **Frames are done but there is no MP4:** run `bash fly.command export --out output/film`.
 - **Windows:** use `.\fly.cmd` in place of `bash fly.command`, and leave out `--device metal` and `caffeinate -i`.
 
-## From the same camera
+## The grab
 
-[Compare the two versions side by side](comparison.jpg). The earlier render is on the left. The right uses the same frames, camera, sample count and resolution. Look at the feather edges and doorway at frame 431, the man looking down at 461 and his eyes above the empty tray at 484.
+The man watches his food as he lifts it toward his mouth. When he sees the eagle, the talons are already closing. He flinches, his mouth falls open and the eagle flies off with the hot dog. The empty tray stays in his hand.
 
-[![The eagle reaching for the food at frame 481](catch.jpg)](catch.jpg)
+His body, clothes and face come from the CC0 [MakeHuman](DATA.md#the-man) library. `customer.py` adds the beard, brows, glasses and knit cap, and animates him. A two-bone arm follows the tray, and the hand cups the boat from below. His eyes follow the food, then the bird. The face has separate shapes for the open mouth, the startled look, the blink and the lowered lids.
 
-The outer feathers have split edges, shafts and individual patterns that flex with the wing. Tapered strands now break up the outline of the ankle. At the curb, the doors, arches, theater posters, damp sidewalk and checkered deli paper replace flat surfaces. The posters and doorway details are fictional.
+The outer feathers have split edges, shafts and individual patterns that flex with the wing. Both wings flare in front of the camera as the bird brakes over West 57th Street. The posters and doorway details at the curb are fictional.
 
-## Braking over West 57th Street
+Background pedestrians share one simpler CC0 [head](DATA.md#portrait) on simplified bodies.
 
-[Watch at real speed, 3.4 s](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/realtime.mp4) · [Watch with the slow-motion ramp, 5 s](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/slow-motion.mp4)
-
-[![Wings flare and lift clear before the talons reach the food](braking.gif)](https://raw.githubusercontent.com/nullrime/eagle-nyc/main/realtime.mp4)
-
-Both silent clips use the same Blender take. The real-time version selects the closest frame by elapsed flight time at 15 fps. The five-second edit keeps 100 consecutive frames at 30 fps through the grab and 15 sampled frames per second around it. Watch the painted lane lines pass the taxi as the bird slows.
-
-At frame 404 the eagle is passing the yellow cab. By frame 431 both wings are out in front of the camera. The two 960 × 540 frames below show the flare before the playback speed changes.
-
-[![Overtaking the cab and braking toward the curb](braking.jpg)](braking.jpg)
-
-## Just before the first bite
-
-The man watches his food as he lifts it toward his mouth. When he finally sees the eagle, the talons are already closing. The eagle flies off with the hot dog. The empty tray stays in his hand.
-
-[![The snatch on Seventh Avenue](pickup.gif)](theft.jpg)
-
-[Three moments from the motion test](theft.jpg) · [Earlier HD tests and shutter comparison](hd/README.md)
-
-### Through the eagle’s eyes
-
-These 960 × 540 previews show the lift at frame 461 and the empty tray at frame 484. The camera uses motion blur with a shorter exposure for the close pass. Both stills were rendered at 16 samples per pixel and denoised using the albedo and normal passes.
-
-[![The customer raising his lunch and the eagle flying off with it](contact.jpg)](contact.jpg)
-
-The [three full HD stills](hd/README.md) record the previous version, where the man held the tray out. The new shot uses a 0.09-frame shutter around the snatch and returns to 0.385 frames during the climb. To check the revised action without rendering the entire flight, run one of these commands.
+To check only this action, run:
 
 ```bash
-bash fly.command preview --frames 461 481 484 --out first-bite
-bash fly.command render --quality hd --frames 461 481 484 --out first-bite
+bash fly.command preview --device metal --frames 461 481 484 --out output/bite
 ```
-
-### Character and motion
-
-The shirt, face and jeans come from [Sig Piccolo Low Def](https://sketchfab.com/3d-models/sig-piccolo-low-def-0e27fc9592af46f6b82d2ce7255ef1d8) by [De Artis Digitale](https://sketchfab.com/ironivan), adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [source and changes](DATA.md#customer-scan).
-
-The original scan had both hands in pockets. The new elbow and wrist follow the tray using a two-bone arm rig. The lift, late glance, jaw movement and recoil are hand-animated. The pupil and eyelid shading follows the face as it deforms. A ribbed cap and eyeglass frames follow the head. Facial detail is limited by the scan’s single 1024 × 1024 texture. The [earlier character study](customer.jpg) compares the original model and the scan under the same lighting. Background pedestrians share one CC0 [MakeHuman head](DATA.md#portrait) on simplified bodies.
 
 ## Flight timing
 
@@ -167,9 +132,9 @@ The avenue has four moving lanes. Taxis, sedans and crossovers run at 5.75–8.3
 
 ### Buildings
 
-Every building stands on its mapped footprint at its mapped height, measured from the street. `facades.py` gives each one a look: a color recorded in OpenStreetMap where there is one, or a palette that suits its construction year. The buildings beside the route are set individually. 200 Central Park South has its cream balconies, for example, and 1700 Broadway its black glass.
+Every building stands on its surveyed footprint at its recorded height, measured from the street. 2,155 of them, including nearly every tower near the route, also have setbacks and roof sections from the city's 3-D building model. `facades.py` gives each one a look that suits its construction year. The buildings beside the route are set individually. 200 Central Park South has its cream balconies, for example, and 1700 Broadway its black glass.
 
-About 600 walls along the flight path have modeled windows, with recessed panes, sash, sills, blinds, air conditioners, piers and cornices. Panes sit slightly out of true, so reflections break from one window to the next as they do on a real street. Window counts and spacing are typical of each building type. They are not copied from the real facades.
+About 700 walls along the flight path have modeled windows, with recessed panes, sash, sills, blinds, air conditioners, piers and cornices. Panes sit slightly out of true, so reflections break from one window to the next as they do on a real street. Window counts and spacing are typical of each building type. They are not copied from the real facades.
 
 ### Central Park, sky and light
 
@@ -182,8 +147,6 @@ The sky is a photograph of real overcast cloud. It lights the whole scene and ap
 The roadway and sidewalk combine the procedural wet materials with two CC0 [Poly Haven](https://polyhaven.com) scans. Each sidewalk slab samples a different part of the concrete. The asphalt blends two offset samples to hide its 3 m tile. The avenue is evenly damp, with shallow water in the wheel ruts, utility cuts and sealed cracks. See [sources](DATA.md#street-surfaces).
 
 ### Pigeons and steam
-
-[![Pigeons breaking away from the curb as the eagle dives](pigeons.gif)](pigeons.gif)
 
 Seventeen pigeons feed beside the lunch line. They scatter from about 14 s of flight, nearest birds first, and most break across the avenue. Eleven more behind the cart are still taking off when the talons close. Each bird has a hinged shoulder and wrist beating at about 8.6 strokes per second, so the slow-motion ramp shows single wingbeats. The first strokes clap in the soundtrack. `flock.py` holds the flight paths and `life.py` builds the birds. The paths are choreographed, with no flocking simulation.
 
@@ -204,4 +167,4 @@ For an extended flight through Times Square, add `--seconds 90` to each command.
 - `bash fly.command scene` saves an editable Blender scene. Select camera view to inspect the route.
 - Linux users can omit `--device metal` to auto-detect a device. Windows users can replace `bash fly.command` with `.\fly.cmd`. To select a particular Blender installation, set `BLENDER` to its executable path.
 
-The mesh and node helpers in vendor/bl.py and camera matrix routine in flight.py come from [Zambrini’s Squirrel View](https://github.com/Zambrini/squirrel-view-opus-5-6/tree/58a137cf65fce8c2e81041c948b04234eba3e2e8). See [vendor/LICENSE](vendor/LICENSE). The earlier comparison model used a cropped CC0 [MakeHuman head mesh](DATA.md#portrait). Python synthesizes the wind, wingbeats, rotor and street sounds.
+The mesh and node helpers in vendor/bl.py and camera matrix routine in flight.py come from [Zambrini’s Squirrel View](https://github.com/Zambrini/squirrel-view-opus-5-6/tree/58a137cf65fce8c2e81041c948b04234eba3e2e8). See [vendor/LICENSE](vendor/LICENSE). Python synthesizes the wind, wingbeats, rotor and street sounds.

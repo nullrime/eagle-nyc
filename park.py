@@ -10,11 +10,10 @@ SPAN = (-60, 520)
 def openings():
     """Where mapped paths and drives pass through the wall."""
     gaps = [(273.0, 9.5)]
-    for kind, r in blocks.layer("osm-roads"):
-        half = {"service": 3.2, "pedestrian": 5.0, "secondary": 6.0}.get(kind, 1.9)
+    for kind, half, r in blocks.layer("city-lines"):
         for (x, y), (u, v) in zip(r, r[1:]):
             if (y - WALL) * (v - WALL) < 0:
-                gaps.append((x + (u - x) * (WALL - y) / (v - y), half))
+                gaps.append((x + (u - x) * (WALL - y) / (v - y), half + 0.8))
     return sorted(gaps)
 
 
@@ -75,10 +74,8 @@ def furniture(W):
                 bx += 2.3
         x = max(x, gap + half)
     done = []
-    for kind, path in blocks.layer("osm-roads"):
-        if kind not in ("footway", "pedestrian", "service"):
-            continue
-        side = 2.3 if kind == "footway" else 4.6
+    for kind, half, path in blocks.layer("city-lines"):
+        side = half + 1.0
         for (x, y), (u, v) in zip(path, path[1:]):
             d = math.dist((x, y), (u, v))
             if d < 4 or not (SPAN[0] < x < SPAN[1] and -200 < y < 18 and v < 18):

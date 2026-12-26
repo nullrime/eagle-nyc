@@ -21,7 +21,8 @@ def build_id_sources():
         *py,
         *sorted((ROOT / "data").glob("*.jpg"), key=lambda p: p.name),
         *sorted((ROOT / "data").glob("*.exr"), key=lambda p: p.name),
-        ROOT / "data" / "lunch.npz",
+        ROOT / "data" / "man.npz",
+        ROOT / "data" / "man_mask.png",
         *sorted((ROOT / "data").glob("*.gz"), key=lambda p: p.name),
     ]
 
@@ -255,24 +256,6 @@ def export():
         clip.elements.append(frame(i).name)
     clip.frame_final_duration = len(playback)
     strips.new_sound("Wind", str(wav), 2, 1)
-    # Blender 5 takes a strip length where 4.x takes an end frame.
-    parameters = strips.bl_rna.functions["new_effect"].parameters
-    ends = {"length": 4 * r.fps} if "length" in parameters else {"frame_end": len(playback) + 1}
-    credit = strips.new_effect(
-        name="Map attribution",
-        type="TEXT",
-        channel=3,
-        frame_start=len(playback) - 4 * r.fps + 1,
-        **ends,
-    )
-    credit.text = (
-        "© OpenStreetMap contributors · openstreetmap.org/copyright · NYC Open Data\n"
-        "Adapted scan by De Artis Digitale · CC BY 4.0 · github.com/nullrime/eagle-nyc"
-    )
-    credit.font_size = max(10, int(w * 0.0135))
-    credit.location = (0.5, max(0.055, 17 / r.resolution_y))
-    credit.use_shadow = True
-    credit.color = (1, 1, 1, 0.95)
     sc.view_settings.view_transform = "Standard"
     sc.view_settings.look = "None"
     sc.view_settings.exposure = 0

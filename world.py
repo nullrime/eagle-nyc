@@ -933,7 +933,7 @@ def skyline():
         polygon(g, roof, rings, top)
         if base > 30:
             polygon(g, steel, rings, base)
-        if base <= 0 and top > 34 and len(rings[0]) >= 4:
+        if surface != "part" and top > 34 and len(rings[0]) >= 4:
             X, Y = zip(*rings[0])
             cx = sum(X) / len(X)
             cy = sum(Y) / len(Y)
@@ -996,7 +996,7 @@ def skyline():
 
 
 def landscape():
-    from blocks import layer, inside, center
+    from blocks import layer, inside
     from vendor.bl import scatter
     from collections import defaultdict
     from park import WALL as WALL_LINE
@@ -1011,68 +1011,35 @@ def landscape():
     for rings in ponds:
         polygon(g, water, rings, 14.87)
     excluded = []
-    for kind, r in layer("osm-park"):
-        if not inside(center(r), park):
-            continue
-        polygon(g, grass if kind == "lawn" else gravel, [r], 14.79)
+    for kind, r in layer("city-grounds"):
+        polygon(g, gravel, [r], 14.79)
         excluded.append(r)
+    for rings in layer("city-paths"):
+        polygon(g, gravel, rings, 14.80)
+    for rings in layer("city-roads"):
+        polygon(g, asphalt, rings, 14.82)
     roads = defaultdict(list)
-    layer_step = 0
-    for kind, r in layer("osm-roads") + layer("osm-south"):
-        width = {
-            "primary": 20,
-            "secondary": 15,
-            "tertiary": 11,
-            "residential": 10,
-            "unclassified": 8,
-            "cycleway": 3,
-            "service": 5,
-            "track": 4,
-            "footway": 2.5,
-            "path": 2.5,
-            "pedestrian": 6,
-        }.get(kind, 2)
+    for kind, half, r in layer("city-lines"):
         for (x, y), (u, v) in zip(r, r[1:]):
-            south = kind == "secondary" and 36 < min(y, v) and max(y, v) < 46 and max(x, u) < 442
-            width = 18.3 if south else 15 if kind == "secondary" else width
-            if min(y, v) > 1800 or max(y, v) < -1500:
-                continue
-            if 190 < x < 361 and 36 < y < 1450:
-                continue
             d = hypot(x - u, y - v)
             if d < 0.01:
                 continue
-            a = (v - y) / d * width / 2
-            b = (x - u) / d * width / 2
-            # Overlapping pieces at one height render black. Step each one slightly.
-            layer_step = (layer_step + 1) % 11
-            z = (14.82 if width > 4 else 14.80) + 0.0009 * layer_step
-            g.face(
-                asphalt if width > 4 and kind != "pedestrian" else gravel,
-                (x - a, y - b, z),
-                (x + a, y + b, z),
-                (u + a, v + b, z),
-                (u - a, v - b, z),
-            )
-            if width > 9 and not south and not (kind == "primary" and 205 < y < 217):
+            twoway = 30 < min(y, v) and max(y, v) < 50 or 200 < min(y, v) and max(y, v) < 222
+            hero = 190 < x < 361 and 30 < y < 1450
+            if kind == "street" and half > 4 and not twoway and not hero:
                 for i in range(int(d / 10)):
                     f = (i + 0.5) * 10 / d
                     g.rod(
                         paint,
-                        (x + (u - x) * f, y + (v - y) * f, z + 0.015),
-                        (
-                            x + (u - x) * (f + 3 / d),
-                            y + (v - y) * (f + 3 / d),
-                            z + 0.015,
-                        ),
+                        (x + (u - x) * f, y + (v - y) * f, 14.835),
+                        (x + (u - x) * (f + 3 / d), y + (v - y) * (f + 3 / d), 14.835),
                         0.061,
                         4,
                     )
             for i in range(ceil(d / 4) + 1):
                 f = i / ceil(d / 4)
-                A = x + (u - x) * f
-                B = y + (v - y) * f
-                roads[int(A // 20), int(B // 20)].append((A, B, width / 2))
+                A, B = x + (u - x) * f, y + (v - y) * f
+                roads[int(A // 20), int(B // 20)].append((A, B, half))
     g.done("Park paths • NYC hydrography")
     # A reusable stand of trees with separate leaves. See foliage.py.
     import foliage

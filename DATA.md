@@ -1,20 +1,28 @@
 # What the skyline represents
 
-The included layers are compact snapshots. Rendering reads them locally. Footprints, street paths, ponds and tower sections come from mapped data. The scene uses a flat ground plane, a local tangent projection and procedural materials. It cannot establish exact sight lines, property boundaries or real-world flight clearance.
+The included layers are compact snapshots. Rendering reads them locally. Footprints, streets, paths, ponds and tower sections come from city surveys. The scene uses a flat ground plane, a local tangent projection and procedural materials. It cannot establish exact sight lines, property boundaries or real-world flight clearance.
+
+Nothing in the picture asks for a credit line. The city data has no use restrictions, and the photographs, textures and the man are CC0. This page names every source anyway.
 
 ## NYC Open Data
 
 - [Building Footprints](https://data.cityofnewyork.us/d/5zhs-2jue) supplies 13,630 records. The extract covers 40.741 to 40.785 north and 74.000 to 73.952 west. In the build, 28 records lack a positive roof height or are marked for construction. Their BINs are in `excluded.json.gz`. The remaining records yield 13,602 footprint polygons. The renderer converts feet to metres. The scene's ground is flat, so it measures every roof from the street and ignores the recorded ground elevations.
 - [Planimetric Hydrography](https://data.cityofnewyork.us/d/pjs3-c3z5) supplies the pond and lake outlines. [Forestry Tree Points](https://data.cityofnewyork.us/d/hn5i-inap) supplies 3,065 tree records marked Full. The park interior has sparse coverage, so additional foliage and tree sizes are procedural.
-- The city data files are `nyc-*.json.gz`, `water.json.gz`, `trees.json.gz` and `excluded.json.gz`. See [NYC terms](https://www.nyc.gov/home/terms-of-use.page).
+- `city-parts.json.gz` holds roof sections for 2,155 buildings, from the city's [3-D Building Model](https://data.cityofnewyork.us/d/tnru-abg2). The model was surveyed in 2014. A building is used only if its outline and height still agree with the current footprint record. The rest are plain extrusions of their footprints.
+- `city-roads.json.gz` and `city-paths.json.gz` are the surveyed [roadbeds](https://data.cityofnewyork.us/d/i36f-5ih7) and [sidewalks and park paths](https://data.cityofnewyork.us/d/52n9-sdep), with curbs in their true places.
+- `city-lines.json.gz` combines the [street centerlines](https://data.cityofnewyork.us/d/inkn-q76z) with their recorded widths and the [lines of the park paths](https://data.cityofnewyork.us/d/fytp-pq92).
+- `city-grounds.json.gz` has ball fields and other areas in Central Park from [Open Space](https://data.cityofnewyork.us/d/y6ja-fw4f).
+- The other city files are `nyc-*.json.gz`, `water.json.gz`, `trees.json.gz` and `excluded.json.gz`.
 
-## OpenStreetMap
+City law lets anyone use these data sets without registration, license or restriction. See the [NYC Open Data questions and answers](https://www.nyc.gov/opendata/get-started/FAQs) and Administrative Code § 23-502. The files here are changed extracts, taken in December 2026. The city gives no warranty and has not reviewed them.
 
-© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright). The four `osm-*.json.gz` layers are offered under the [Open Database License 1.0](https://opendatacommons.org/licenses/odbl/1-0/). They contain 2,078 height-tagged building parts, 2,497 street and path lines and 37 park polygons from the first Midtown extract. The southern supplement provides 921 ways whose first point lies beyond 690 m along the local avenue axis. The extracts overlap. The hero intersection and avenue use dedicated road geometry. Keep attribution with published renders. The exporter adds a credit to the last four seconds.
+Seventh Avenue, Central Park South and West 57th Street near the route use dedicated road geometry, set to the surveyed curbs within about half a metre.
 
-At render time, `blocks.py` matches a part's mean vertex position to a city footprint and selects the taller candidate in overlaps. Buildings without reliable groups use extruded footprints. This matching can miss setbacks and introduce overlaps. A separate rule keeps the east podium at 432 Park from duplicating the full tower height. For the five landmarks the code caps the inferred base slab at 22 m above ground. The table shows the tallest modeled section above the street.
+### Landmark towers
 
-| Landmark | NYC BIN | Mapped height used |
+Several towers were finished after the 3-D survey. Their footprints and heights are recorded, but the setbacks of Central Park Tower, 111 West 57th Street and 220 Central Park South are modeled by hand from general knowledge of the designs. One57 and 432 Park Avenue use their surveyed outlines, carried up to full height.
+
+| Landmark | NYC BIN | Height used |
 |---|---|---:|
 | Central Park Tower | 1090180 | 472 m |
 | 111 West 57th Street | 1023728 | 435 m |
@@ -24,13 +32,9 @@ At render time, `blocks.py` matches a part's mean vertex position to a city foot
 
 The window pattern, lighting, structural trim, materials, atmospheric effects, tree species and wing motion are artistic choices. The skyline ends at the extract boundary. Camera checks cover the building volumes and exclude facade trim, tree crowns and moving wings.
 
-## Facade colors
+### Facades
 
-`facades.json.gz` holds a color, a material or both for 856 buildings, keyed by BIN. The values come from OpenStreetMap tags in the [Overture Maps](https://overturemaps.org/) buildings release of 16 December 2026, © OpenStreetMap contributors, Overture Maps Foundation, under the [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). Each value is the largest by floor area among the parts inside a footprint. The renderer darkens the colors, because they are picked from sunlit photographs.
-
-The table in `facades.py` sets the construction type of 25 buildings on the route and overrides some of their colors. Those choices come from general knowledge of the buildings, not from a survey. All other buildings get a type and palette from their recorded year.
-
-The same Overture release was used to check the map. For 1,665 buildings with closely matching outlines, the median offset is 0.93 m. Across 1,317 heights the median difference is 0.01 m, and nine in ten are within 14.6 m. The largest differences come from towers and podiums that the two sources divide differently. The mapped centerline of Seventh Avenue is within about half a metre of the one used here between 57th and 55th Streets.
+The table in `facades.py` sets the construction type and color of the buildings on the route. Those choices come from general knowledge of the buildings, not from a survey. All other buildings get a type and palette from their recorded year.
 
 ## Sky
 
@@ -42,7 +46,9 @@ The paths, drives, lawns and ponds are mapped. The perimeter wall, benches, lamp
 
 ## Rebuilding the data
 
-Use `python3 prepare.py raw new-data` on an isolated copy. The input folder takes three gzipped Socrata JSON arrays, two plain OSM map extracts and the MakeHuman mesh described below. The following table records the source parameters. Use the field in the second column as the first argument of Socrata's `within_box` with the four coordinates in the last column. The snapshot used a limit of 40,000. Check for truncation when refreshing.
+Rebuild on an isolated copy. Reloaded source data may differ, so review counts, BINs and tower heights before replacing any files or changing tests. Coordinates are transformed to metres from 40.766 N, 73.976 W and rotated to follow Manhattan's street grid.
+
+`python3 prepare.py raw new-data` builds the footprints, trees, water and portrait. The input folder takes three gzipped Socrata JSON arrays and the MakeHuman mesh described under [Portrait](#portrait). Use the field in the second column as the first argument of Socrata's `within_box` with the four coordinates in the last column. The snapshot used a limit of 40,000. Check for truncation when refreshing.
 
 | Input | Dataset and spatial field | North, west, south, east |
 |---|---|---|
@@ -50,18 +56,25 @@ Use `python3 prepare.py raw new-data` on an isolated copy. The input folder take
 | pjs3-c3z5.gz | pjs3-c3z5 / the_geom | 40.782, -73.986, 40.758, -73.959 |
 | trees.gz | hn5i-inap / location | 40.779, -73.985, 40.761, -73.966 |
 
-The file `osmmid` contains [OSM map JSON](https://api.openstreetmap.org/api/0.6/map.json?bbox=-73.986,40.759,-73.968,40.774) in west, south, east, north order. For repeated work use a local extract. Coordinates are transformed to metres from 40.766 N, 73.976 W and rotated to follow Manhattan's street grid. Reloaded source data may differ. Review new counts, BINs and tower estimates before replacing any files or changing tests.
+`python3 prepare_city.py raw new-data` builds the `city-*` layers. It needs `shapely` and `pyproj`. The input folder takes plain JSON arrays:
 
-Save the [second OSM map extract](https://api.openstreetmap.org/api/0.6/map.json?bbox=-73.992,40.754,-73.979,40.764) as `osmsouth`.
+| Input | Dataset | North, west, south, east |
+|---|---|---|
+| roadbed.json | i36f-5ih7 | 40.790, -74.002, 40.739, -73.950 |
+| centerline.json | inkn-q76z | 40.790, -74.002, 40.739, -73.950 |
+| openpark.json | y6ja-fw4f | 40.790, -74.002, 40.739, -73.950 |
+| sidewalk.json | 52n9-sdep | 40.782, -73.990, 40.755, -73.960 |
+| walkline.json | fytp-pq92 | 40.782, -73.990, 40.755, -73.960 |
 
-## Customer scan
+It also needs the files for districts 12 and 13, saved as `DA12.gml` and `DA13.gml`, from the [CityGML download](https://s-media.nyc.gov/agencies/oti/DA_WISE_GML.zip) of the 3-D Building Model.
 
-[Sig Piccolo Low Def](https://sketchfab.com/3d-models/sig-piccolo-low-def-0e27fc9592af46f6b82d2ce7255ef1d8) by [De Artis Digitale](https://sketchfab.com/ironivan), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The [Objaverse](https://huggingface.co/datasets/allenai/objaverse) copy of the GLB records the author, source and license in its asset metadata. The performance is fictional. No endorsement is implied.
+## The man
 
-- `data/lunch.jpg` is the embedded 1024 × 1024 texture.
-- `data/lunch.npz` is the adapted mesh, also distributed under CC BY 4.0. Joined and welded in Blender, reduced to 73,210 triangles, scaled to metres and trimmed at the soles. The left arm was removed below the sleeve and the side of the shirt reshaped and patched for a new pose. The arrays store signed XYZ in tenths of a millimetre, triangle vertex indices and per-corner UVs scaled by 65535.
-- The current shot adds animated pupil and lid shading on the scan, modeled eyeglass frames and a ribbed knit cap. The eyes and accessories are artistic additions. The scan files themselves have not changed.
-- These files are independent of `prepare.py`. Keep both alongside the city extracts. Include the attribution, license link and modification notice with reused assets or renders. For a video, the description can link here for source details.
+The man with the hot dog is a [MakeHuman](https://github.com/makehumancommunity/makehuman) body. Its base mesh, body and face shapes, clothes, textures and poses are released under [CC0](https://creativecommons.org/publicdomain/zero/1.0/), as section C of the project's [license](https://github.com/makehumancommunity/makehuman/blob/master/LICENSE.md) sets out. The program itself is AGPL and is not used or included here. Some older packages of the same files carry earlier license headers. The CC0 release by the same owners applies to these assets.
+
+`prepare_man.py` mixes the body and face shapes into one man in his fifties, fits the shirt, jeans and shoes, sets the resting pose and writes `man.npz` and the `man_*` images. It takes the `data` folder of the MakeHuman 1.x package for Ubuntu, the `makehuman/data` folder of the GitHub repository and an output folder. He is not based on a real person.
+
+`customer.py` recolors the shirt and adds the beard, brows, glasses, cap and all movement.
 
 ## Street surfaces
 
@@ -74,7 +87,7 @@ The scans add stains, cracks and relief to the procedural materials, which still
 
 ## Portrait
 
-Save the [MakeHuman base mesh](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj) as `base.obj` when rebuilding. Its header records its [CC0 release](https://creativecommons.org/publicdomain/zero/1.0/) by Data Collection AB, Joel Palmius and Jonas Hauquier in 2020. The distributed `portrait.json.gz` contains only the head crop. This crop belongs to the earlier procedural character study. The background pedestrians now use it too, with modeled eyes, hair, hats and lip color.
+Save the [MakeHuman base mesh](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj) as `base.obj` when rebuilding. Its header records its [CC0 release](https://creativecommons.org/publicdomain/zero/1.0/) by Data Collection AB, Joel Palmius and Jonas Hauquier in 2020. The distributed `portrait.json.gz` contains only the head crop. The background pedestrians use it, with modeled eyes, hair, hats and lip color.
 
 ## West 57th Street detail
 

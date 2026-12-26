@@ -320,12 +320,11 @@ def paving():
 
     # Curbs and flags on the two wide cross streets, stopping at the avenue roadway.
     for y0, y1, x0, x1 in (
-        (22.0, 30.95, -60, 263), (22.0, 30.95, 283, 436), (49.25, 55.0, -60, 257.2), (49.25, 55.0, 288.2, 436),
+        (22.0, 30.2, -60, 263), (22.0, 30.2, 283, 436), (49.9, 55.0, -60, 257.2), (49.9, 55.0, 288.2, 436),
         # The avenue's own flags begin at 50 m and end at 198 m.
-        (49.25, 49.98, 257.2, 263.5), (49.25, 49.98, 282.5, 288.2),
-        (198.02, 201.2, 60, 263.5), (198.02, 201.2, 282.6, 440), (220.8, 225.0, 60, 263.6), (220.8, 225.0, 282.7, 440),
+        (198.02, 202.0, 60, 263.5), (198.02, 202.0, 282.6, 440), (220.1, 225.0, 60, 263.6), (220.1, 225.0, 282.7, 440),
     ):
-        north = y1 in (30.95, 201.2)
+        north = y1 in (30.2, 202.0)
         edge = y1 if north else y0
         g.box(joint_dark, (x0 + x1) / 2, (y0 + y1) / 2, GROUND - 0.115, x1 - x0, y1 - y0, 0.21)
         g.box(curb_granite, (x0 + x1) / 2, edge, (GUTTER_Z + GROUND) / 2, x1 - x0, CURB_WIDTH, CURB_HEIGHT)
@@ -346,8 +345,9 @@ def paving():
     # Cross streets & NYC DOT Type M-2 traffic signal assemblies
     for i, y in enumerate(CROSS):
         X = mid(y)
-        cross_w = {41: 18.3, 211: 19.6}.get(y, 10.4)
-        g.box(street, X, y, ROAD_CROWN_Z - 0.028, 355, cross_w, 0.055)
+        # Curb to curb, from the city's survey.
+        cross_y, cross_w = {41: (40.05, 19.7), 211: (211.05, 18.1)}.get(y, (y, 10.6))
+        g.box(street, X, cross_y, ROAD_CROWN_Z - 0.028, 355, cross_w, 0.055)
         for s in [-1, 1]:
             cy = y + (15.1 if y == 211 else 9.5)
             x = X + s * 10.54

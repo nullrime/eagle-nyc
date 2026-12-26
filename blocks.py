@@ -1,7 +1,7 @@
-"""Read the city and OSM layers separately. Associate parts at runtime only."""
+"""Read the city's building footprints and roof sections."""
 
 from pathlib import Path
-import gzip, json, math, collections
+import gzip, json, math
 
 ROOT = Path(__file__).parent / "data"
 STREET = 15.0
@@ -36,48 +36,18 @@ LANDMARKS = {
 
 
 def load():
-    bins = [row for i in range(6) for row in layer("nyc-%02d" % i)]
-    grid = collections.defaultdict(list)
-    for i, (bid, el, h, year, rings) in enumerate(bins):
-        X, Y = zip(*rings[0])
-        for x in range(math.floor(min(X) / 60), math.floor(max(X) / 60) + 1):
-            for y in range(math.floor(min(Y) / 60), math.floor(max(Y) / 60) + 1):
-                grid[x, y].append(i)
-    parts = collections.defaultdict(list)
-    for part in layer("osm-parts"):
-        k, b, t, m, v = part
-        if t <= b or len(v) < 3:
-            continue
-        x, y = center(v)
-        hits = [
-            i
-            for i in grid[math.floor(x / 60), math.floor(y / 60)]
-            if inside((x, y), bins[i][-1][0])
-        ]
-        if hits:
-            i = max(hits, key=lambda i: bins[i][2])
-            parts[i].append(part)
-    for i, (bid, el, h, year, rings) in enumerate(bins):
-        # The scene's ground is flat. Measure every height from the street, not from sea level.
-        el = STREET
-        group = parts[i]
-        # Never stretch a tower over its whole zoning lot. Retain the mapped podium.
-        # The adjacent east podium shares 432 Park's 425.5 m BIN roof measurement.
-        # Per-part heights prevent a second tower beside the narrow square shaft.
-        if bid == "1035787" and group:
-            h = max(p[2] for p in group)
-        if group and (bid in LANDMARKS or max(q[2] for q in group) > 0.77 * h):
-            base = min([v[2] for v in group if v[1] == 0 and v[2] > 5] + [h])
-            if bid in LANDMARKS:
-                base = min(base, 22)
-            top = max(q[2] for q in group)
-            yield bid, year, rings, 0, el + base, "base"
-            for k, b, t, m, v in group:
-                if t <= base:
-                    continue
-                yield bid, year, [v], el + max(0, b), el + t, m or "part"
-        else:
-            yield bid, year, rings, 0, el + h, ""
+    """Yield (BIN, year, rings, base, top, kind). The scene's ground is flat, so every height is
+    measured from the street, not from sea level."""
+    parts = layer("city-parts")
+    done = set()
+    for i in range(6):
+        for bid, el, h, year, rings in layer("nyc-%02d" % i):
+            if bid not in parts:
+                yield bid, year, rings, 0, STREET + h, ""
+            elif bid not in done:
+                done.add(bid)
+                for base, top, ring in parts[bid]:
+                    yield bid, year, [ring], STREET + base if base else 0, STREET + top, "part"
 
 
 AVENUE_HERO_BIDS = {"1024895", "1024896", "1024878"}

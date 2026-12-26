@@ -2,7 +2,7 @@
 Optional, run in regular Python after following DATA.md. Rendering never uses the network.
 """
 
-import json, gzip, math, re, sys
+import json, gzip, sys
 from pathlib import Path
 
 src = Path(sys.argv[1])
@@ -78,80 +78,6 @@ save(
         if a.get("tpstructure") == "Full"
     ],
 )
-d = json.load((src / "osmmid").open())["elements"]
-nd = {a["id"]: xy(a["lon"], a["lat"]) for a in d if "lon" in a}
-ways = {a["id"]: a for a in d if a["type"] == "way"}
-parts = []
-roads = []
-park = []
-
-
-def num(s):
-    if not s:
-        return 0
-    m = re.match(r"^([0-9.]+)\s*(m|ft)?$", str(s))
-    if not m:
-        return 0
-    return round(float(m[1]) * (0.3048 if m[2] == "ft" else 1), 2)
-
-
-for a in d:
-    t = a.get("tags", {})
-    if a["type"] == "relation" and "building:part" in t:
-        ids = [
-            m["ref"]
-            for m in a["members"]
-            if m["role"] == "outer" and m["type"] == "way"
-        ]
-        if len(ids) != 1 or ids[0] not in ways:
-            continue
-        nodes = ways[ids[0]]["nodes"]
-    elif a["type"] == "way":
-        nodes = a["nodes"]
-    else:
-        continue
-    pts = [nd[i] for i in nodes]
-    if t.get("highway") and t.get("tunnel") != "yes" and t.get("area") != "yes":
-        roads.append([t["highway"], pts])
-    if len(pts) < 4 or pts[-1] != pts[0]:
-        continue
-    if "building:part" in t and t["building:part"] != "no" and num(t.get("height")):
-        parts.append(
-            [
-                a["id"],
-                num(t.get("min_height")),
-                num(t["height"]),
-                t.get("building:material", ""),
-                pts[:-1],
-            ]
-        )
-    if t.get("leisure") in ("pitch", "ice_rink", "playground") or t.get("landuse") in (
-        "grass",
-        "meadow",
-    ):
-        park.append([t.get("leisure", "lawn"), pts[:-1]])
-save("osm-parts", parts)
-save("osm-roads", roads)
-save("osm-park", park)
-
-# Supplement the southern half with highway ways from the second extract.
-d = json.load((src / "osmsouth").open())["elements"]
-nd = {a["id"]: xy(a["lon"], a["lat"]) for a in d if "lon" in a}
-roads = []
-for a in d:
-    tags = a.get("tags", {})
-    if (
-        a["type"] != "way"
-        or not tags.get("highway")
-        or tags.get("tunnel") == "yes"
-        or tags.get("area") == "yes"
-    ):
-        continue
-    pts = [nd[i] for i in a["nodes"]]
-    if pts and pts[0][1] > 690:
-        roads.append([tags["highway"], pts])
-save("osm-south", roads)
-
 # CC0 portrait. Keep only the head crop used by the clothed character.
 vertices = []
 quads = []

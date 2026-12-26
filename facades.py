@@ -1,4 +1,4 @@
-"""Building looks. Mapped colors where they exist, period-correct ones elsewhere,
+"""Building looks: chosen colors along the route, period-correct ones elsewhere,
 and modeled windows on the walls the bird flies past."""
 
 import math, random, functools
@@ -17,15 +17,15 @@ STYLES = {
     "piers": (1.70, 3.80, 0.66, 0.60),
     "curtain": (1.55, 3.80, 0.95, 0.70),
 }
-# Construction type of the buildings along the route. Colors come from the map.
+# Construction type and color of the buildings along the route, from general knowledge of them.
 KNOWN = {
-    "1023750": ("punched", None),  # New York Athletic Club, 1929
-    "1024918": ("balcony", None),  # 200 Central Park South, 1963
-    "1023759": ("punched", None),  # Hampshire House
-    "1023760": ("punched", None),  # Essex House
+    "1023750": ("punched", (0.35, 0.29, 0.21)),  # New York Athletic Club, 1929
+    "1024918": ("balcony", (0.50, 0.46, 0.37)),  # 200 Central Park South, 1963
+    "1023759": ("punched", (0.43, 0.40, 0.34)),  # Hampshire House
+    "1023760": ("punched", (0.38, 0.31, 0.21)),  # Essex House
     "1023740": ("punched", (0.40, 0.375, 0.33)),  # Alwyn Court, pale terracotta
     "1023717": ("punched", (0.43, 0.37, 0.28)),  # 171 West 57th
-    "1024904": ("punched", None),
+    "1024904": ("punched", (0.41, 0.375, 0.30)),
     "1024903": ("punched", (0.155, 0.115, 0.082)),  # The Osborne, brownstone
     "1024896": ("loft", (0.33, 0.27, 0.19)),  # Rodin Studios
     "1024895": ("piers", (0.105, 0.088, 0.070)),  # 888 Seventh Avenue
@@ -37,12 +37,12 @@ KNOWN = {
     "1083722": ("punched", (0.27, 0.135, 0.085)),  # Wellington
     "1024836": ("curtain", (0.018, 0.019, 0.021)),  # 1700 Broadway
     "1024828": ("curtain", (0.026, 0.024, 0.021)),  # 810 Seventh Avenue
-    "1023157": ("punched", None),  # 787 Seventh Avenue
-    "1023159": ("ribbon", None),  # Sheraton
+    "1023157": ("punched", (0.29, 0.20, 0.15)),  # 787 Seventh Avenue
+    "1023159": ("ribbon", (0.26, 0.225, 0.165)),  # Sheraton
     "1024812": ("curtain", (0.016, 0.017, 0.019)),  # 1633 Broadway
     "1084667": ("curtain", (0.075, 0.105, 0.125)),  # 745 Seventh Avenue
-    "1022706": ("piers", None),  # 1251 Avenue of the Americas
-    "1022693": ("piers", None),  # 1221
+    "1022706": ("piers", (0.41, 0.385, 0.33)),  # 1251 Avenue of the Americas
+    "1022693": ("piers", (0.39, 0.36, 0.31)),  # 1221
     "1022678": ("piers", (0.42, 0.39, 0.33)),  # 1211
 }
 PREWAR = [
@@ -54,33 +54,12 @@ GLASS = [(0.020, 0.021, 0.024), (0.060, 0.082, 0.098), (0.055, 0.045, 0.034), (0
 
 
 @functools.lru_cache(None)
-def mapped():
-    return blocks.layer("facades")
-
-
-def linear(code):
-    try:
-        rgb = [int(code[k : k + 2], 16) / 255 for k in (1, 3, 5)]
-    except ValueError:
-        return None
-    # Map colors are picked from sunlit photographs. Bring them down to surface albedo.
-    return tuple(round(0.72 * ((c + 0.055) / 1.055) ** 2.4 + 0.006, 4) for c in rgb)
-
-
-@functools.lru_cache(None)
 def look(bid, year, top):
     r = random.Random(int(bid))
     built = int(year[:4]) if year[:4].isdigit() else 1925
-    code, material = mapped().get(bid, ("", ""))
-    color = linear(code) if code else None
-    if color and max(color) > 0.70 or code in ("#000000", "#ffffff"):
-        color = r.choice(GLASS[:2]) if code == "#000000" else None
+    color = None
     if bid in KNOWN:
-        style, fixed = KNOWN[bid]
-        color = fixed or color
-    elif material == "glass":
-        style = "curtain"
-        color = color if color and max(color) < 0.20 else r.choice(GLASS)
+        style, color = KNOWN[bid]
     elif built < 1946:
         style = "loft" if top < 90 and r.random() < 0.3 else "punched"
     elif built < 1963:
@@ -274,7 +253,7 @@ def relief():
         ground = low <= STREET + 0.1
         z0 = low + (5.1 if ground else 0.0)
         z1 = top
-        # One floor grid per building keeps its separate mapped sections level.
+        # One floor grid per building keeps its separate sections level.
         fh = k.floor
         datum = STREET + 5.1
         first = datum + math.ceil((z0 - datum) / fh - 1e-6) * fh

@@ -1,419 +1,304 @@
-"""One continuous scanned surface for the customer. See DATA.md for credits."""
+"""The man with the hot dog: a CC0 MakeHuman body, dressed, aged and animated here. See DATA.md."""
 
 from pathlib import Path
+import functools
 import bpy
 import numpy as np
-from mathutils import Vector, Matrix
-from vendor.bl import material, obj
+from mathutils import Euler, Matrix, Quaternion, Vector
+from vendor.bl import material, mesh, obj
 from world import Batch, solid
-from action import GROUND, finish, orb, tube, node, animate, tray_pose
-from flight import ease
-from timing import physical, FPS
+from action import GROUND, finish, orb, tube, node, tray_pose
+from flight import ease, pose
+from timing import physical, screen, FPS
 
 DATA = Path(__file__).resolve().parent / "data"
-ORIGIN = (262.784, 237.711, GROUND)
+ORIGIN = (262.765, 237.734, GROUND)
 TURN = 0.68
 GRIP_OFFSET = Vector((0.058, -0.101, 0.104))
+FRAMES = range(395, 535)
+HIP = Vector((0, 0, 0.973))
+CONTROLS = ["waist", "head", "upper", "fore", "twist", "hand", "eye left", "eye right"]
 
 
-def gaze(n, base):
-    """Iris and lid detail on the deforming scan in rest-pose metres."""
-    eye = n.n("ShaderNodeAttribute", attribute_name="Orbital detail").outputs["Vector"]
-    x, z, front = n.n("ShaderNodeSeparateXYZ", {0: eye}).outputs[:]
-
-    def distance(u, v):
-        q = n.n("ShaderNodeCombineXYZ", {0: u, 1: v})
-        return n.n("ShaderNodeVectorMath", {0: q}, operation="LENGTH").outputs["Value"]
-
-    def key(values):
-        v = n.n("ShaderNodeValue").outputs[0]
-        for frame, value in values:
-            v.default_value = value
-            v.keyframe_insert("default_value", frame=frame)
-        return v
-
-    # He follows his lunch, then looks up and squints as the talons pass.
-    openness = key(
-        [
-            (395, 0.65),
-            (468, 0.68),
-            (477, 1.0),
-            (482, 0.89),
-            (486, 0.14),
-            (490, 0.12),
-            (498, 0.85),
-        ]
-    )
-    gaze_x = key(
-        [(395, -0.0012), (465, -0.0012), (475, 0.0022), (484, 0.0035), (492, 0.006)]
-    )
-    gaze_z = key(
-        [(395, -0.0018), (465, -0.0017), (475, 0.0007), (484, 0.0025), (492, 0.003)]
-    )
-    a = n.m("DIVIDE", x, 0.0152)
-    height = n.m("MULTIPLY", openness, 0.0057)
-    contour = n.m(
-        "ADD", n.m("MULTIPLY", a, a), n.m("DIVIDE", n.m("ABSOLUTE", z), height)
-    )
-    iris_x = n.m("SUBTRACT", x, gaze_x)
-    iris_z = n.m("SUBTRACT", z, gaze_z)
-    r = distance(iris_x, iris_z)
-    eye_color = n.ramp(
-        n.m("MULTIPLY", r, 100),
-        [
-            (0, (0.003, 0.002, 0.001)),
-            (0.23, (0.006, 0.004, 0.002)),
-            (0.33, (0.065, 0.038, 0.019)),
-            (0.47, (0.036, 0.022, 0.015)),
-            (0.525, (0.009, 0.006, 0.003)),
-            (0.57, (0.285, 0.218, 0.179)),
-            (1, (0.29, 0.21, 0.17)),
-        ],
-    )
-    shine = distance(n.m("ADD", iris_x, 0.0017), n.m("SUBTRACT", iris_z, 0.0017))
-    catchlight = n.rng(shine, 0.0004, 0.00142, 1, 0, True)
-    eye_color = n.mix(catchlight, eye_color, (1.24, 1.11, 0.92, 1))
-    out = n.mix(
-        n.m("MULTIPLY", front, n.rng(contour, 0.89, 1.58, 1, 0, True)),
-        base,
-        (0.03, 0.012, 0.007, 1),
-    )
-    return n.mix(
-        n.m("MULTIPLY", front, n.rng(contour, 0.68, 1.03, 1, 0, True)), out, eye_color
-    )
+@functools.lru_cache(None)
+def source():
+    with np.load(DATA / "man.npz", allow_pickle=False) as z:
+        d = {k: z[k] for k in z.files}
+    d["uv"] = d["uv"].astype(np.float32) / 65535
+    w = d["weight"].astype(np.float32) / 255
+    total = w.sum(1, keepdims=True)
+    # Legs carry no control and stay planted.
+    d["weight"] = np.where(total > 1, w / np.maximum(total, 1e-6), w)
+    d["face"] = {k[5:]: d[k].astype(np.float32) / 1e5 for k in d if k.startswith("face ")}
+    d["joint"] = {str(k): Vector(v.tolist()) for k, v in zip(d["joint_names"], d["joint"])}
+    return d
 
 
-def eyewear(g):
-    rim = solid("Havana frames", (0.035, 0.017, 0.007), 0.21, 0.21)
-    gold = solid("Hinge pins", (0.39, 0.272, 0.149), 0.26, 0.78)
-    for k in (-1, 1):
-        cx = 0.005 + k * 0.0325
-        z = 1.711 - 0.002 * k
-
-        def point(a):
-            x = 0.0275 * np.sign(np.cos(a)) * abs(np.cos(a)) ** 0.81
-            y = -0.113 + 0.005 * k * x / 0.0275
-            v = np.sin(a)
-            return (cx + x, y, z + 0.0208 * np.sign(v) * abs(v) ** 0.83 - 0.05 * x)
-
-        pts = [point(i * np.pi / 28) for i in range(57)]
-        tube(
-            g,
-            rim,
-            pts,
-            [
-                0.00145 + 0.00092 * max(0, float(np.sin(i * np.pi / 28)))
-                for i in range(57)
-            ],
-            8,
-        )
-        piping(
-            g,
-            rim,
-            [
-                (cx + k * 0.026, -0.108, z + 0.007),
-                (0.005 + k * 0.065, -0.107, z + 0.008),
-                (0.005 + k * 0.076, -0.073, z + 0.006),
-                (0.008 + k * 0.088, -0.003, z - 0.001),
-                (0.008 + k * 0.089, 0.017, z - 0.019),
-            ],
-            0.0024,
-        )
-        orb(g, gold, (cx + k * 0.029, -0.111, z + 0.008), (0.002, 0.0008, 0.0012), 10)
-    piping(
-        g,
-        rim,
-        [
-            (-0.002, -0.116, 1.716),
-            (0.001, -0.121, 1.719),
-            (0.009, -0.121, 1.719),
-            (0.012, -0.116, 1.715),
-        ],
-        0.0019,
-    )
+def image(name, data=False):
+    im = bpy.data.images.load(str(DATA / name), check_existing=True)
+    im.colorspace_settings.name = "Non-Color" if data else "sRGB"
+    im.pack()
+    return im
 
 
-def fabric_and_skin():
-    mat, n = material("Lunch break • adapted from De Artis Digitale")
+def principled(n, **inputs):
+    b = n.n("ShaderNodeBsdfPrincipled", {k.replace("_", " "): v for k, v in inputs.items()})
+    n.n("ShaderNodeOutputMaterial", {"Surface": b})
+    return b
+
+
+def skin():
+    mat, n = material("Man • skin")
     if n is None:
         return mat
-    texture = bpy.data.images.load(str(DATA / "lunch.jpg"), check_existing=True)
-    texture.pack()
-    base = n.n("ShaderNodeTexImage", image=texture).outputs["Color"]
-    # The source texture contains cool ambient light. Warm it for Cycles
-    # and keep the shirt rougher than skin under the overcast sky.
-    color = n.n(
-        "ShaderNodeVectorMath", {0: base, 1: (1.75, 1.08, 0.90)}, operation="MULTIPLY"
+    tex = n.n("ShaderNodeTexImage", image=image("man_skin.jpg")).outputs["Color"]
+    where = n.n("ShaderNodeTexCoord").outputs["UV"]
+    # The photographed skin is evenly lit. Add blood at the nose, cheeks and knuckles, and pores.
+    blotch = n.noise(where, 46, 4, 0.62)
+    warm = n.mix(n.rng(blotch, 0.40, 0.72, 0.0, 0.42, True), tex, (0.60, 0.20, 0.13, 1), "MULTIPLY")
+    tone = n.n("ShaderNodeVectorMath", {0: warm, 1: (0.66, 0.50, 0.43)}, operation="MULTIPLY").outputs[0]
+    flush = n.n("ShaderNodeAttribute", attribute_name="flush").outputs["Fac"]
+    tone = n.mix(n.m("MULTIPLY", flush, 0.55), tone, (0.40, 0.125, 0.085, 1))
+    stubble = n.n("ShaderNodeAttribute", attribute_name="stubble").outputs["Fac"]
+    tone = n.mix(n.m("MULTIPLY", stubble, 0.34), tone, (0.115, 0.085, 0.070, 1))
+    pores = n.n("ShaderNodeTexVoronoi", {"Vector": where, "Scale": 900}).outputs["Distance"]
+    lines = n.noise(where, 330, 5, 0.7)
+    height = n.m("ADD", n.m("MULTIPLY", pores, 0.6), lines)
+    bump = n.bump(height, 0.00030, 0.55)
+    rough = n.rng(n.noise(where, 95, 3), 0.30, 0.70, 0.36, 0.56, True)
+    principled(
+        n,
+        Base_Color=tone,
+        Roughness=rough,
+        Normal=bump,
+        Subsurface_Weight=0.24,
+        Subsurface_Scale=0.006,
+        Subsurface_Radius=(1.0, 0.36, 0.20),
+        Coat_Weight=0.10,
+        Coat_Roughness=0.32,
     )
-    # The source texture contains a fixed row of bright teeth. As the jaw
-    # drops, shade the opening between the lips in the scan's rest coordinates.
-    mouth = n.n("ShaderNodeAttribute", attribute_name="Lip coordinates").outputs[
-        "Vector"
-    ]
-    span = n.n("ShaderNodeVectorMath", {0: mouth}, operation="LENGTH").outputs["Value"]
-    shade = n.rng(span, 0.71, 1.08, 1.0, 0.0, True)
-    depth = n.mix(
-        n.rng(span, 0.2, 0.96), (0.009, 0.0015, 0.0017, 1), (0.063, 0.011, 0.008, 1)
-    )
-    color = gaze(n, n.mix(shade, color, depth))
-    r, _, b = n.n("ShaderNodeSeparateXYZ", {0: color}).outputs[:]
-    warm = n.m("GREATER_THAN", r, b)
-    coord = n.n("ShaderNodeTexCoord").outputs["Generated"]
-    grain = n.n(
-        "ShaderNodeTexNoise", {"Vector": coord, "Scale": 670, "Detail": 2.5}
-    ).outputs["Fac"]
-    skin_rough = n.rng(grain, 0.18, 0.82, 0.38, 0.56, True)
-    rough = n.m("MULTIPLY_ADD", warm, n.m("SUBTRACT", skin_rough, 0.85), 0.85)
-    normal = n.n(
-        "ShaderNodeBump", {"Height": grain, "Distance": 0.00029, "Strength": 0.23}
-    )
-    surface = n.n(
-        "ShaderNodeBsdfPrincipled",
-        {
-            "Base Color": color,
-            "Roughness": rough,
-            "Normal": normal,
-            "Subsurface Weight": n.m("MULTIPLY", warm, 0.15),
-            "Subsurface Scale": 0.007,
-            "Subsurface Radius": (1.0, 0.38, 0.22),
-            "Coat Weight": n.m("MULTIPLY", warm, 0.09),
-            "Coat Roughness": 0.34,
-            "Sheen Weight": n.m("MULTIPLY", n.m("SUBTRACT", 1.0, warm), 0.32),
-            "Sheen Roughness": 0.65,
-        },
-    )
-    n.n("ShaderNodeOutputMaterial", {"Surface": surface})
     return mat
 
 
-def smooth(a, b, z):
-    w = np.clip((z - a) / (b - a), 0, 1)
-    return w * w * (3 - 2 * w)
+def suit():
+    """Photographed denim below the waist. The shirt above it is plain brushed cotton."""
+    mat, n = material("Man • shirt and jeans")
+    if n is None:
+        return mat
+    where = n.n("ShaderNodeTexCoord").outputs["UV"]
+    photo = n.n("ShaderNodeTexImage", image=image("man_suit.jpg")).outputs["Color"]
+    mask = n.n("ShaderNodeTexImage", image=image("man_mask.png", True)).outputs["Color"]
+    denim, button, _ = n.n("ShaderNodeSeparateXYZ", {0: mask}).outputs[:]
+    wear = n.noise(where, 7, 5, 0.6)
+    thread = n.noise(n.scl(where, (1.0, 0.09, 1.0)), 1500, 2)
+    cross = n.noise(n.scl(where, (0.09, 1.0, 1.0)), 1500, 2)
+    weave = n.m("ADD", thread, cross)
+    cloth = n.mix(n.rng(weave, 0.72, 1.28), (0.034, 0.037, 0.024, 1), (0.088, 0.090, 0.062, 1))
+    cloth = n.mix(n.rng(wear, 0.35, 0.75, 0.0, 0.35), cloth, (0.024, 0.025, 0.017, 1))
+    cloth = n.mix(button, cloth, (0.085, 0.07, 0.05, 1))
+    jeans = n.n("ShaderNodeVectorMath", {0: photo, 1: (0.30, 0.33, 0.38)}, operation="MULTIPLY").outputs[0]
+    color = n.mix(denim, cloth, jeans)
+    folds = n.n(
+        "ShaderNodeNormalMap",
+        {"Color": n.n("ShaderNodeTexImage", image=image("man_suit_normal.jpg", True)).outputs["Color"], "Strength": 1.25},
+    ).outputs[0]
+    fine = n.bump(weave, 0.00035, 0.5, folds)
+    principled(
+        n,
+        Base_Color=color,
+        Roughness=n.m("SUBTRACT", 0.86, n.m("MULTIPLY", button, 0.55)),
+        Normal=fine,
+        Sheen_Weight=0.30,
+        Sheen_Roughness=0.6,
+    )
+    return mat
 
 
-def bend(body, controller, weight):
-    group = body.vertex_groups.new(name=controller.name)
-    levels = np.rint(weight * 128).astype(int)
-    for level in np.unique(levels[levels > 0]):
-        group.add(
-            np.flatnonzero(levels == level).tolist(), float(level) / 128, "REPLACE"
-        )
-    mod = body.modifiers.new(controller.name, "HOOK")
-    mod.object = controller
-    mod.vertex_group = group.name
-    # Controllers and surface share the same root. Binding in rest space
-    # keeps the origin independent of the street's large world coordinates.
-    mod.matrix_inverse = Matrix.Translation(-controller.location)
-    mod.falloff_type = "NONE"
+def simple(name, texture=None, tint=(1, 1, 1), color=(0.5, 0.5, 0.5), rough=0.5, alpha=None, **more):
+    mat, n = material("Man • " + name)
+    if n is None:
+        return mat
+    base = (*color, 1)
+    if texture:
+        base = n.n("ShaderNodeTexImage", image=image(texture)).outputs["Color"]
+        base = n.n("ShaderNodeVectorMath", {0: base, 1: tint}, operation="MULTIPLY").outputs[0]
+    if alpha:
+        more["Alpha"] = n.n("ShaderNodeTexImage", image=image(alpha, True)).outputs["Color"]
+    principled(n, Base_Color=base, Roughness=rough, **more)
+    return mat
 
 
-def reaction(body, xyz):
-    """Raise the brows and relax the scanned grin as the bird comes into view."""
+def clear():
+    """Cornea and spectacle lenses: reflections without blocking the light behind them."""
+    mat, n = material("Man • clear surface")
+    if n is None:
+        return mat
+    facing = n.n("ShaderNodeFresnel", {"IOR": 1.42}).outputs[0]
+    glass = n.n("ShaderNodeBsdfTransparent")
+    shine = n.n("ShaderNodeBsdfGlossy", {"Roughness": 0.02})
+    n.n("ShaderNodeOutputMaterial", {"Surface": n.n("ShaderNodeMixShader", {0: facing, 1: glass, 2: shine})})
+    return mat
+
+
+def bind(o, weights, rig):
+    """Attach a mesh to the controls. Weights are (vertices, controls)."""
+    for k, name in enumerate(CONTROLS):
+        w = np.rint(weights[:, k] * 100).astype(int)
+        if not w.any():
+            continue
+        group = o.vertex_groups.new(name=name)
+        for level in np.unique(w[w > 0]):
+            group.add(np.flatnonzero(w == level).tolist(), float(level) / 100, "REPLACE")
+    # Whatever is left over holds still.
+    rest = np.rint(100 - np.rint(weights * 100).sum(1)).astype(int)
+    group = o.vertex_groups.new(name="still")
+    for level in np.unique(rest[rest > 0]):
+        group.add(np.flatnonzero(rest == level).tolist(), float(level) / 100, "REPLACE")
+    mod = o.modifiers.new("Rig", "ARMATURE")
+    mod.object = rig
+    mod.use_deform_preserve_volume = True
+
+
+# Seconds of flight. The grab is at 15.2.
+ACTING = {
+    "Startled": [(14.90, 0.0), (15.10, 0.06), (15.20, 0.85), (15.30, 1.0), (15.75, 0.8)],
+    "Mouth open": [(14.45, 0.0), (14.80, 0.10), (15.08, 0.52), (15.17, 0.44), (15.25, 0.86), (15.45, 0.70), (15.9, 0.42)],
+    "Flinch": [(15.195, 0.0), (15.222, 0.72), (15.262, 0.55), (15.32, 0.0)],
+    "Lids down": [(14.0, 0.62), (14.85, 0.50), (15.06, 0.30), (15.13, 0.0)],
+}
+
+
+def express(o, xyz, moves):
+    o.shape_key_add(name="Rest")
+    for name, offset in moves.items():
+        key = o.shape_key_add(name=name)
+        key.data.foreach_set("co", (xyz + offset).astype(np.float32).ravel())
+        for t, v in ACTING[name]:
+            key.value = v
+            key.keyframe_insert("value", frame=screen(t) * FPS + 1)
+
+
+def body(rig):
+    d = source()
+    xyz, quad, uv = d["xyz"], d["quad"].astype(int), d["uv"]
+    three = quad[:, 0] == quad[:, 3]
+    me = bpy.data.meshes.new("Customer")
+    me.from_pydata(xyz.tolist(), [], [q[:3] if t else q for q, t in zip(quad.tolist(), three)])
+    flat = np.concatenate([u[:3] if t else u for u, t in zip(uv, three)])
+    me.uv_layers.new(name="UVMap").data.foreach_set("uv", flat.astype(np.float32).ravel())
+    me.polygons.foreach_set("use_smooth", np.ones(len(quad), bool))
+    looks = {
+        "skin": skin,
+        "suit": suit,
+        "shoes": lambda: simple("shoes", "man_shoes.jpg", (0.55, 0.5, 0.46), rough=0.42),
+        "teeth": lambda: simple("teeth", color=(0.50, 0.42, 0.29), rough=0.25, Subsurface_Weight=0.1, Subsurface_Scale=0.002),
+        "tongue": lambda: simple("tongue", color=(0.30, 0.075, 0.065), rough=0.35),
+        "lashes": lambda: simple("lashes", color=(0.022, 0.016, 0.012), alpha="man_lashes.jpg"),
+        "brows": lambda: simple("brows", color=(0.05, 0.04, 0.03), Alpha=0.0),
+        "eyes": lambda: simple("eyes", "man_eye.jpg", (0.72, 0.66, 0.62), rough=0.22),
+        "cornea": clear,
+    }
+    for name in d["mat_names"]:
+        me.materials.append(looks[str(name)]())
+    me.polygons.foreach_set("material_index", d["mat"].astype(np.int32))
+    # Redder nose, cheeks, ears and knuckles on a cold day.
     x, y, z = xyz.T
-    mid = np.abs(x - 0.011)
-    cheek = smooth(-0.04, -0.09, y)
-    corners = (
-        np.exp(-(((mid - 0.031) / 0.021) ** 2) - ((z - 1.639) / 0.023) ** 2) * cheek
-    )
-    brow = np.exp(-(((mid - 0.034) / 0.025) ** 2) - ((z - 1.732) / 0.017) ** 2) * cheek
-    jaw = (
-        smooth(1.637, 1.619, z)
-        * smooth(1.55, 1.60, z)
-        * smooth(0.069, 0.018, np.abs(x - 0.003))
-        * cheek
-    )
-    # Softened aperture falloff below the upper-lip seam so no scan tab dips into the mouth.
-    aperture = (
-        np.exp(-(((x - 0.003) / 0.022) ** 2) - ((z - 1.632) / 0.010) ** 2) * cheek
-    )
-    body.shape_key_add(name="Rest")
-    key = body.shape_key_add(name="Notice the eagle")
-    altered = xyz.copy()
-    altered[:, 2] += 0.006 * brow - 0.009 * corners - 0.011 * jaw
-    altered[:, 0] -= 0.004 * corners * np.sign(x - 0.011)
-    altered[:, 1] += 0.0032 * aperture + 0.002 * jaw
-    key.data.foreach_set("co", altered.ravel())
-    animate(
-        key,
-        "value",
-        [(13.94, 0.10), (15.075, 0.16), (15.22, 1.0), (15.49, 0.89)],
-    )
-    # Post-snatch startle jaw drop and brow flinch (frames 482-490).
-    # Keep the extra mandible drop strictly below the upper-lip seam (z < 1.628)
-    # with zero extra aperture pull so no upper-lip scan sliver stretches across the mouth.
-    chin_jaw = (
-        smooth(1.628, 1.608, z)
-        * smooth(1.545, 1.595, z)
-        * smooth(0.068, 0.022, np.abs(x - 0.003))
-        * cheek
-    )
-    flinch_key = body.shape_key_add(name="Snatch flinch")
-    flinched = xyz.copy()
-    flinched[:, 2] += 0.005 * brow - 0.004 * corners - 0.007 * chin_jaw
-    flinched[:, 0] -= 0.002 * corners * np.sign(x - 0.011)
-    flinched[:, 1] += 0.002 * chin_jaw
-    flinch_key.data.foreach_set("co", flinched.ravel())
-    animate(
-        flinch_key,
-        "value",
-        [(15.200, 0.0), (15.208, 0.32), (15.222, 1.0), (15.255, 0.82), (15.32, 0.45)],
-    )
-
-
-def crown(upper, head):
-    # The scanner missed the top of the head. Close the crown beneath
-    # the rim of the original texture, following the neck and spine.
-    g = Batch()
-    sun = solid("Crown", (0.251, 0.114, 0.066), 0.54, mode="skin")
-    yarn = solid("Watch cap • navy", (0.019, 0.032, 0.048), mode="knit")
-    seam = solid("Watch cap • turned hem", (0.035, 0.05, 0.077), mode="knit")
-    # Knit crown with a rolled cuff, worn high above the eyebrows.
-    last = None
-    for z, rx, ry, m in [
-        (1.744, 0.078, 0.096, seam),
-        (1.746, 0.092, 0.109, seam),
-        (1.753, 0.095, 0.114, seam),
-        (1.784, 0.094, 0.112, seam),
-        (1.791, 0.091, 0.109, seam),
-        (1.791, 0.085, 0.104, seam),
-        (1.798, 0.084, 0.103, yarn),
-        (1.82, 0.077, 0.096, yarn),
-        (1.843, 0.064, 0.078, yarn),
-        (1.858, 0.042, 0.062, yarn),
-        (1.868, 0.023, 0.04, yarn),
-        (1.868, 0.005, 0.006, yarn),
-        (1.866, 0.0, 0.0, yarn),
-    ]:
-        row = []
-        for i in range(96):
-            a = 2 * np.pi * i / 96
-            fold = 1 + 0.027 * np.cos(5 * a + 11 * z) + 0.011 * np.sin(12 * a + 51 * z)
-            row.append(
-                (
-                    0.01 + rx * np.cos(a) * fold,
-                    0.012 + ry * np.sin(a) * fold + (z - 1.744) * 0.13,
-                    z - 0.017 * np.sin(a) + 0.0023 * np.sin(4 * a + 12 * z),
-                )
-            )
-        if last:
-            g.loft(m, last, row)
-        last = row
-    orb(g, sun, (0.011, 0.015, 1.715), (0.080, 0.094, 0.106), 56)
-    eyewear(g)
-    patch = finish(g, "Crown repair", upper)
-    turn = patch.constraints.new("COPY_ROTATION")
-    turn.target = head
-    turn.owner_space = turn.target_space = "LOCAL"
-    # Rotate about the neck rather than the feet.
-    patch.location = head.location
-    patch.data.transform(Matrix.Translation(-head.location))
-
-
-def costume(root, waist, head, sleeve):
-    with np.load(DATA / "lunch.npz", allow_pickle=False) as data:
-        xyz = data["xyz"].astype(np.float32) / 10000
-        tri = data["tri"]
-        uv = data["uv"].astype(np.float32) / 65535
-    # Tuck the broken scan boundary just under the crown repair.
-    xyz[:, 2] -= 0.012 * smooth(1.78, 1.813, xyz[:, 2])
-    me = bpy.data.meshes.new("Customer scan")
-    me.from_pydata(xyz.tolist(), [], tri.tolist())
-    me.uv_layers.new().data.foreach_set("uv", uv.ravel())
-    me.polygons.foreach_set("use_smooth", np.ones(len(tri), bool))
-    local = me.attributes.new("Lip coordinates", "FLOAT_VECTOR", "POINT")
-    lip = (xyz - np.array([0.003, -0.106, 1.635])) / np.array([0.026, 0.026, 0.0065])
-    local.data.foreach_set("vector", lip.astype(np.float32).ravel())
-    coords = me.attributes.new("Orbital detail", "FLOAT_VECTOR", "POINT")
-    x, y, z = xyz.T
-    k = np.where(x < 0.005, -1.0, 1.0)
-    dx = x - 0.005 - k * 0.0325
-    orbital = np.column_stack(
-        [dx, z - 1.711 + k * 0.002 + 0.115 * k * dx, smooth(-0.04, -0.075, y)]
-    )
-    coords.data.foreach_set("vector", orbital.astype(np.float32).ravel())
-    me.materials.append(fabric_and_skin())
+    flush = 0.8 * np.exp(-(x**2) / 0.00022 - ((z - 1.668) / 0.014) ** 2) * (y < -0.15)
+    flush += 0.42 * np.exp(-(((np.abs(x) - 0.044) / 0.019) ** 2) - ((z - 1.668) / 0.017) ** 2) * (y < -0.10)
+    flush += 0.7 * ((np.abs(x) > 0.079) & (z > 1.62))
+    flush += 0.22 * d["weight"][:, 5]
+    at = me.attributes.new("flush", "FLOAT", "POINT")
+    at.data.foreach_set("value", np.clip(flush, 0, 1).astype(np.float32))
+    line = 1.650 + 0.62 * np.clip(y + 0.135, 0, 0.1)
+    jaw = np.clip((line - z) / 0.022, 0, 1) * np.clip((z - 1.578) / 0.012, 0, 1) * (y < -0.04)
+    jaw *= ((x / 0.031) ** 2 + ((z - 1.6335) / 0.013) ** 2) > 1
+    at = me.attributes.new("stubble", "FLOAT", "POINT")
+    at.data.foreach_set("value", jaw.astype(np.float32))
+    me.validate()
     me.update()
-    body = obj(me)
-    body.parent = root
-    reaction(body, xyz)
-    x, y, z = xyz.T
-    # Neck moves first. The waist carries both the head and the shoulders.
-    bend(
-        body,
-        sleeve,
-        smooth(0.145, 0.26, x) * smooth(1.151, 1.255, z) * smooth(1.545, 1.305, z),
-    )
-    bend(body, head, smooth(1.495, 1.605, z) * smooth(0.18, 0.108, np.abs(x)))
-    bend(body, waist, smooth(0.83, 1.185, z))
-    return body
+    o = obj(me)
+    o.parent = rig.parent
+    express(o, xyz, d["face"])
+    bind(o, d["weight"], rig)
+    smooth = o.modifiers.new("Smooth", "SUBSURF")
+    smooth.levels, smooth.render_levels = 0, 2
+    return o
 
 
-def make_arm():
-    # Build each limb in bone coordinates, with the local Z axis along the bone.
-    skin = solid("Hand", (0.312, 0.179, 0.118), 0.52, mode="skin")
-    g = Batch()
-    arm = node("Upper arm")
-    fore = node("Elbow")
-    for parent, label, rings in [
-        (
-            arm,
-            "Biceps",
-            [
-                (0.083, 0.012),
-                (0.125, 0.031),
-                (0.179, 0.049),
-                (0.236, 0.052),
-                (0.297, 0.047),
-                (0.316, 0.0465),
-            ],
-        ),
-        (
-            fore,
-            "Forearm",
-            [
-                (0, 0.0465),
-                (0.058, 0.051),
-                (0.112, 0.051),
-                (0.194, 0.041),
-                (0.26, 0.033),
-                (0.295, 0.031),
-                (0.316, 0.025),
-            ],
-        ),
-    ]:
-        piping(g, skin, [(0, 0, z) for z, r in rings], [r for z, r in rings], 32)
-        if parent == fore:
-            orb(g, skin, (0, 0, 0), (0.0465, 0.0465, 0.0465), 32)
-            orb(g, skin, (0, 0, 0.298), (0.033, 0.032, 0.032), 20)
-        finish(g, label, parent)
-    wrist = Vector((0, 0, 0.298))
-    # The original scan has a watch. Rebuild the band on the posed wrist.
-    strap = solid("Watch strap", (0.021, 0.013, 0.008), 0.56)
-    steel = solid("Watch bezel", (0.42, 0.43, 0.45), 0.23, 0.87)
-    dial = solid("Dial", (0.007, 0.012, 0.02), 0.2, 0.35)
-    centre = wrist + Vector((0, 0, -0.038))
-    axis = Vector((0, 0, 1))
-    side = Vector((1, 0, 0))
-    down = axis.cross(side).normalized()
-    g.rod(strap, centre - 0.012 * axis, centre + 0.012 * axis, 0.0365, 48)
-    g.rod(steel, centre + 0.032 * down, centre + 0.039 * down, 0.021, 48)
-    orb(
-        g,
-        dial,
-        centre + 0.039 * down,
-        (0.0195, 0.0195, 0.002),
-        32,
-        Matrix([side, axis, down]).transposed(),
-    )
-    for needle in [side * 0.014, axis * 0.010]:
-        base = centre + 0.041 * down
-        g.rod(steel, base, base + needle, 0.0008, 6)
-    finish(g, "Wristwatch", fore)
-    return arm, fore
+def strands(rig):
+    """A short grey beard, moustache and brows, one tapering blade per hair."""
+    d = source()
+    rng = np.random.default_rng(55)
+    quad = d["quad"].astype(int)[d["mat"] == 0]
+    P = d["xyz"][quad]
+    middle = P.mean(1)
+    quad, P = quad[middle[:, 2] > 1.55], P[middle[:, 2] > 1.55]
+    a, b = P[:, 1] - P[:, 0], P[:, 2] - P[:, 0]
+    c = P[:, 3] - P[:, 0]
+    normal = np.cross(a, b) + np.cross(b, c)
+    area = np.linalg.norm(normal, axis=1)
+    normal /= np.maximum(area, 1e-12)[:, None]
+    # Bilinear positions on random faces, by area.
+    n = 520000
+    f = rng.choice(len(quad), n, p=area / area.sum())
+    u, v = rng.random((2, n))
+    three = quad[f, 0] == quad[f, 3]
+    k = np.stack([(1 - u) * (1 - v), u * (1 - v), u * v, (1 - u) * v], 1)
+    k[three] = np.stack([1 - np.maximum(u, v), np.maximum(u, v) - np.minimum(u, v), np.minimum(u, v), 0 * u], 1)[three]
+    root = np.einsum("ij,ijk->ik", k, P[f])
+    N = normal[f]
+    x, y, z = root.T
+    side = np.abs(x)
+    front = y < -0.035
+    line = 1.652 + 0.62 * np.clip(y + 0.135, 0, 0.1) + 0.003 * np.sin(side * 400)
+    beard = front & (z < line) & (z > 1.578 + 0.10 * np.clip(side - 0.03, 0, 1)) & (N[:, 2] > -0.93)
+    moustache = (z > 1.6435) & (z < 1.6565) & (side < 0.036) & (y < -0.135) & (side > 0.0015)
+    lips = (side / 0.029) ** 2 + ((z - 1.6335) / 0.0108) ** 2 < 1
+    inside = (y > -0.150) & (side < 0.024) & (z > 1.612) & (z < 1.655)
+    face = (beard | moustache) & ~lips & ~inside
+    along = np.clip((side - 0.012) / 0.040, 0, 1)
+    arch = 1.7155 + 0.0062 * np.sin(along * 2.1) - 0.0035 * along
+    brow = (side > 0.0105) & (side < 0.054) & (np.abs(z - arch) < 0.0036 - 0.0014 * along) & (y < -0.10)
+    # Thin the beard towards its edges and the cheeks.
+    density = np.where(brow, 0.9, np.clip((line - z) / 0.022, 0.0, 1) ** 1.5 * 0.55)
+    pick = (face | brow) & (rng.random(n) < density)
+    root, N, f, k, brow, side, x = root[pick], N[pick], f[pick], k[pick], brow[pick], side[pick], x[pick]
+    m = len(root)
+    sign = np.sign(x)
+    comb = np.where(brow[:, None], np.column_stack([sign * 0.9, 0 * x, 0.55 - 9 * side]),
+                    np.column_stack([sign * 0.18, -0.12 + 0 * x, -1.0 + 0 * x]))
+    comb += rng.normal(0, 0.26, (m, 3))
+    comb -= N * (comb * N).sum(1, keepdims=True)
+    comb /= np.linalg.norm(comb, axis=1, keepdims=True)
+    length = np.where(brow, rng.uniform(0.005, 0.0095, m), rng.uniform(0.0025, 0.0068, m))
+    wide = np.where(brow, 0.000095, 0.000095)
+    first = N * 0.75 + comb * 0.65
+    last = N * np.where(brow, 0.16, 0.34)[:, None] + comb
+    across = np.cross(N, comb) + rng.normal(0, 0.5, (m, 3))
+    across /= np.linalg.norm(across, axis=1, keepdims=True)
+    p0 = root - N * 0.0004
+    p1 = p0 + first * (length * 0.45)[:, None]
+    p2 = p1 + last * (length * 0.60)[:, None]
+    w = across * wide[:, None]
+    pts = np.stack([p0 - w, p0 + w, p1 + w * 0.8, p1 - w * 0.8, p2 + w * 0.12, p2 - w * 0.12], 1)
+    base = np.arange(m)[:, None] * 6
+    faces = np.concatenate([base + [0, 1, 2, 3], base + [3, 2, 4, 5]])
+    me = mesh("Beard and brows", pts.reshape(-1, 3), faces)
+    grey = rng.random(m)
+    shade = np.where(brow, (grey > 0.55).astype(int), (grey > 0.42).astype(int) + (grey > 0.80))
+    for name, c in (("brown hair", (0.040, 0.024, 0.014)), ("grey hair", (0.19, 0.165, 0.14)), ("white hair", (0.42, 0.39, 0.35))):
+        me.materials.append(simple(name, color=c, rough=0.42))
+    me.polygons.foreach_set("material_index", np.tile(shade, 2).astype(np.int32))
+    o = obj(me)
+    o.parent = rig.parent
+    follow = lambda values: np.repeat(np.einsum("ij,ijk->ik", k, values[quad[f]]), 6, 0)
+    express(o, pts.reshape(-1, 3), {q: follow(v) for q, v in d["face"].items()})
+    bind(o, follow(d["weight"]), rig)
+    return o
 
 
 def spline(points, steps=4):
-    # Interpolate centre lines and garment profiles with one-sided end tangents.
+    # Interpolate centre lines with one-sided end tangents.
     values = np.asarray(points, float)
     tangents = np.gradient(values, axis=0)
     for i, (a, b) in enumerate(zip(values, values[1:])):
@@ -428,88 +313,160 @@ def spline(points, steps=4):
 
 
 def piping(g, mat, points, r, n=8):
-    data = list(
-        spline([(*p, r if np.isscalar(r) else r[i]) for i, p in enumerate(points)], 3)
-    )
-    tube(
+    data = list(spline([(*p, r if np.isscalar(r) else r[i]) for i, p in enumerate(points)], 3))
+    tube(g, mat, [tuple(row[:3]) for row in data], [max(0.00008, float(row[3])) for row in data], n)
+
+
+def eyewear(g):
+    rim = solid("Havana frames", (0.035, 0.017, 0.007), 0.21, 0.21)
+    gold = solid("Hinge pins", (0.39, 0.272, 0.149), 0.26, 0.78)
+    eye = source()["joint"]["eye left"]
+    front, z = eye.y - 0.036, eye.z - 0.002
+    for k in (-1, 1):
+        cx = k * 0.0335
+
+        def point(a):
+            c, v = np.cos(a), np.sin(a)
+            x = 0.0265 * np.sign(c) * abs(c) ** 0.81
+            return (cx + x, front + 0.006 * k * x / 0.0265 + 0.002, z + 0.0205 * np.sign(v) * abs(v) ** 0.83)
+
+        pts = [point(i * np.pi / 28) for i in range(57)]
+        tube(g, rim, pts, [0.00145 + 0.00092 * max(0, float(np.sin(i * np.pi / 28))) for i in range(57)], 8)
+        piping(
+            g,
+            rim,
+            [
+                (k * 0.0595, front + 0.007, z + 0.007),
+                (k * 0.0730, front + 0.012, z + 0.008),
+                (k * 0.0800, front + 0.040, z + 0.007),
+                (k * 0.0855, front + 0.110, z + 0.003),
+                (k * 0.0850, front + 0.135, z - 0.012),
+            ],
+            0.0022,
+        )
+        orb(g, gold, (k * 0.0625, front + 0.004, z + 0.008), (0.002, 0.0008, 0.0012), 10)
+    piping(
         g,
-        mat,
-        [tuple(row[:3]) for row in data],
-        [max(0.00008, float(row[3])) for row in data],
-        n,
+        rim,
+        [(-0.0072, front, z + 0.004), (-0.003, front - 0.003, z + 0.007), (0.003, front - 0.003, z + 0.007), (0.0072, front, z + 0.004)],
+        0.0018,
     )
 
 
-def palm():
+def crown(rig):
+    """Knit cap and glasses, carried by the head."""
     g = Batch()
-    skin = solid("Hand", (0.312, 0.179, 0.118), 0.52, mode="skin")
-    nail = solid("Nails", (0.606, 0.316, 0.207), 0.37)
-    hand = node("Bend wrist")
-    orb(g, skin, (0.032, -0.062, 0.031), (0.047, 0.079, 0.031), 24)
-    piping(
-        g,
-        skin,
-        [(0.0, 0.022, -0.008), (0.002, 0, 0.003), (0.017, -0.037, 0.021)],
-        [0.027, 0.031, 0.035],
-        20,
-    )
-    # Each fingertip hooks over the near lip of the cardboard boat.
-    for i in range(4):
-        x = -0.009 + 0.023 * i
-        length = (0.145, 0.162, 0.169, 0.158)[i]
-        points = [
-            (x + 0.006, -0.086, 0.034),
-            (x + 0.012, -0.123, 0.046),
-            (x + 0.018, -length, 0.06),
-            (x + 0.023, -length - 0.009, 0.078),
-            (x + 0.024, -length - 0.005, 0.093),
-            (x + 0.023, -length + 0.005, 0.098),
-        ]
-        piping(g, skin, points, [0.0135, 0.012, 0.0112, 0.0103, 0.009, 0.0054], 12)
-        orb(g, nail, (x + 0.024, -length - 0.012, 0.09), (0.0058, 0.0018, 0.0068), 12)
-    piping(
-        g,
-        skin,
-        [
-            (0.058, -0.026, 0.018),
-            (0.09, -0.043, 0.044),
-            (0.106, -0.047, 0.072),
-            (0.118, -0.053, 0.091),
-            (0.120, -0.052, 0.097),
-        ],
-        [0.024, 0.018, 0.014, 0.009, 0.001],
-        14,
-    )
-    finish(g, "Fingers and thumb", hand)
-    return hand
+    yarn = solid("Watch cap • navy", (0.019, 0.032, 0.048), mode="knit")
+    seam = solid("Watch cap • turned hem", (0.035, 0.05, 0.077), mode="knit")
+    hem = [
+        (1.741, 0.074, 0.103),
+        (1.743, 0.082, 0.112),
+        (1.750, 0.085, 0.116),
+        (1.781, 0.084, 0.114),
+        (1.788, 0.081, 0.111),
+        (1.788, 0.077, 0.107),
+    ]
+    top = [
+        (1.795, 0.076, 0.106),
+        (1.812, 0.069, 0.097),
+        (1.829, 0.057, 0.080),
+        (1.8405, 0.040, 0.057),
+        (1.846, 0.022, 0.032),
+        (1.848, 0.009, 0.013),
+        (1.848, 0.0, 0.0),
+    ]
+    last = None
+    for z, rx, ry, m in [(*p, seam) for p in spline(hem, 4)] + [(*p, yarn) for p in spline(top, 4)]:
+        row = []
+        for i in range(96):
+            a = 2 * np.pi * i / 96
+            fold = 1 + 0.018 * np.cos(5 * a + 11 * z) + 0.009 * np.sin(12 * a + 51 * z)
+            row.append(
+                (
+                    rx * np.cos(a) * fold,
+                    -0.052 + ry * np.sin(a) * fold + (z - 1.744) * 0.16,
+                    # Lower at the nape than on the forehead.
+                    z - (0.017 * np.sin(a) - 0.0023 * np.sin(4 * a + 12 * z)) * min(1, rx / 0.07),
+                )
+            )
+        if last:
+            g.loft(m, last, row)
+        last = row
+    eyewear(g)
+    o = finish(g, "Cap and glasses", rig.parent)
+    w = np.zeros((len(o.data.vertices), len(CONTROLS)))
+    w[:, 1] = 1
+    bind(o, w, rig)
+    # Thin lenses with a slight curve.
+    eye = source()["joint"]["eye left"]
+    v, f = [], []
+    for k in (-1, 1):
+        for i in range(9):
+            for j in range(9):
+                s, t = i / 4 - 1, j / 4 - 1
+                s, t = s * (1 - t * t / 2) ** 0.5, t * (1 - s * s / 2) ** 0.5
+                v.append((k * 0.0335 + 0.0262 * s, eye.y - 0.0345 + 0.006 * k * s + 0.0015 * (s * s + t * t), eye.z - 0.002 + 0.0202 * t))
+                if i and j:
+                    q = len(v) - 1
+                    f.append((q, q - 1, q - 10, q - 9))
+    lens = obj(mesh("Spectacle lenses", v, f, mat=clear()))
+    lens.parent = rig.parent
+    w = np.zeros((len(v), len(CONTROLS)))
+    w[:, 1] = 1
+    bind(lens, w, rig)
 
 
-def orient(bone, origin, axis, frame):
-    bone.location = origin
-    bone.rotation_mode = "QUATERNION"
-    q = axis.to_track_quat("Z", "Y")
-    q.make_compatible(bone.rotation_quaternion)
-    bone.rotation_quaternion = q
-    bone.keyframe_insert("location", frame=frame)
-    bone.keyframe_insert("rotation_quaternion", frame=frame)
+def skeleton(root):
+    data = bpy.data.armatures.new("Customer rig")
+    rig = bpy.data.objects.new("Customer rig", data)
+    bpy.context.scene.collection.objects.link(rig)
+    rig.parent = root
+    bpy.context.view_layer.objects.active = rig
+    bpy.ops.object.mode_set(mode="EDIT")
+    for name in [*CONTROLS, "still"]:
+        b = data.edit_bones.new(name)
+        b.head, b.tail = (0, 0, 0), (0, 0, 0.1)
+    bpy.ops.object.mode_set(mode="OBJECT")
+    for b in rig.pose.bones:
+        b.rotation_mode = "QUATERNION"
+    rig.hide_render = True
+    return rig
+
+
+def about(point, rotation):
+    return Matrix.Translation(point) @ rotation.to_matrix().to_4x4() @ Matrix.Translation(-point)
+
+
+def moved(here, there, rotation):
+    """Carry a point to a new place while turning about it."""
+    return Matrix.Translation(there) @ rotation.to_matrix().to_4x4() @ Matrix.Translation(-here)
 
 
 def man():
-    # Both feet stay fixed. Only the shirt sleeve follows the upper arm.
+    J = source()["joint"]
     root = node("Lunch break", ORIGIN)
     root.rotation_euler.z = TURN
-    waist = node("Weight transfer", (0, 0, 0.973), root)
-    upper = node("Shoulders", (0, 0, -0.973), waist)
-    head = node("Follow the bird", (0.007, 0.016, 1.563), root)
-    shoulder = Vector((0.251, -0.039, 1.424))
-    sleeve = node("Moving sleeve", shoulder, root)
-    costume(root, waist, head, sleeve)
-    crown(upper, head)
-    arm, fore = make_arm()
-    wrist = palm()
-    tray = node("Paper boat")
-    rot = Matrix.Rotation(TURN, 3, "Z")
-    for frame in range(395, 535):
+    rig = skeleton(root)
+    body(rig)
+    strands(rig)
+    crown(rig)
+    tray, wrist = node("Paper boat"), node("Bend wrist")
+    marks = [node(name) for name in ("Upper arm", "Elbow", "Palm heel")]
+    wrist.rotation_mode = "QUATERNION"
+    # The resting hand, described by its fingers, thumb side and palm.
+    fingers = (J["knuckle3"] - J["wrist"]).normalized()
+    thumb = J["knuckle2"] - J["knuckle5"]
+    thumb = (thumb - fingers * thumb.dot(fingers)).normalized()
+    rest_hand = Matrix([thumb, -fingers, thumb.cross(-fingers)]).transposed()
+    # Palm nearly flat, fingertips curling up to the bottom of the boat.
+    cup = Matrix.Rotation(0.05, 3, "X")
+    upper_length = (J["elbow"] - J["shoulder"]).length
+    fore_length = (J["wrist"] - J["elbow"]).length
+    into = (Matrix.Translation(ORIGIN) @ Matrix.Rotation(TURN, 4, "Z")).inverted()
+    turn_in = into.to_3x3()
+    lens = [Vector(pose(float(physical((f - 1) / FPS)))[0]) for f in FRAMES]
+    memory = {}
+    for frame, camera in zip(FRAMES, lens):
         t = float(physical((frame - 1) / FPS))
         bite = ease(t, 14.34, 15.12)
         alarm = ease(t, 15.1, 15.285)
@@ -518,50 +475,83 @@ def man():
         # Crisp startle flinch and shoulder pull-back across frames 482-490.
         recoil = ease(t, 15.205, 15.235) * (1.0 - 0.35 * ease(t, 15.265, 15.36))
         # His gaze follows the food until the last fraction of a second.
-        head.rotation_euler = (
-            0.39 + 0.174 * bite - 0.68 * alarm - 0.09 * pull - 0.16 * recoil,
-            -0.08 + 0.13 * alarm + 0.075 * recoil,
-            0.27 - 0.17 * bite + 0.20 * alarm + 0.49 * pull + 0.26 * turn,
-        )
-        waist.rotation_euler = (
-            0.031 + 0.072 * bite - 0.19 * alarm - 0.055 * recoil,
-            -0.026 + 0.057 * bite - 0.125 * pull,
-            -0.052 - 0.042 * bite + 0.19 * pull + 0.24 * turn + 0.045 * recoil,
-        )
-        for ctl in (head, waist):
-            ctl.keyframe_insert("rotation_euler", frame=frame)
+        neck = Euler(
+            (
+                0.39 + 0.174 * bite - 0.68 * alarm - 0.09 * pull - 0.16 * recoil,
+                -0.08 + 0.13 * alarm + 0.075 * recoil,
+                0.27 - 0.17 * bite + 0.20 * alarm + 0.49 * pull + 0.26 * turn,
+            )
+        ).to_quaternion()
+        lean = Euler(
+            (
+                0.031 + 0.072 * bite - 0.19 * alarm - 0.055 * recoil,
+                -0.026 + 0.057 * bite - 0.125 * pull,
+                -0.052 - 0.042 * bite + 0.19 * pull + 0.24 * turn + 0.045 * recoil,
+            )
+        ).to_quaternion()
+        D = {"waist": about(HIP, lean)}
+        D["head"] = D["waist"] @ about(J["neck"], neck)
+
         center, angle = tray_pose(t)
-        tray.location = center
-        tray.rotation_euler = angle
-        tray.keyframe_insert("location", frame=frame)
-        tray.keyframe_insert("rotation_euler", frame=frame)
+        tray.location, tray.rotation_euler = center, angle
         hand_rotation = tray.rotation_euler.to_matrix() @ Matrix.Rotation(0.46, 3, "Z")
-        wrist.rotation_mode = "QUATERNION"
         wrist.rotation_quaternion = hand_rotation.to_quaternion()
         wrist.location = Vector(center) - hand_rotation @ GRIP_OFFSET
+        tray.keyframe_insert("location", frame=frame)
+        tray.keyframe_insert("rotation_euler", frame=frame)
         wrist.keyframe_insert("location", frame=frame)
         wrist.keyframe_insert("rotation_quaternion", frame=frame)
-        # Two-bone inverse kinematics. Both lengths stay fixed as the wrist
-        # comes up toward the mouth and snaps away with the empty paper.
-        torso = waist.rotation_euler.to_matrix()
-        pivot = Vector(ORIGIN) + rot @ (
-            waist.location + torso @ (shoulder - waist.location)
-        )
-        span = wrist.location - pivot
-        length = span.length
-        axis = span.normalized()
-        a, b = 0.316, 0.298
-        assert abs(a - b) < length < a + b, (frame, length)
-        pole = rot @ Vector((0.49, -0.41, -1.0))
+
+        # Two-bone inverse kinematics, in the man's own axes.
+        # The palm sits under the middle of the boat.
+        palm = into @ (wrist.location + hand_rotation @ Vector((0.042, 0.014, 0.002)))
+        shoulder = D["waist"] @ J["shoulder"]
+        axis = (palm - shoulder).normalized()
+        # At full stretch the shoulder blade follows the arm.
+        shoulder += axis * max(0.0, (palm - shoulder).length - 0.985 * (upper_length + fore_length))
+        span = (palm - shoulder).length
+        assert abs(upper_length - fore_length) < span < upper_length + fore_length, (frame, span)
+        pole = Vector((0.55, -0.12, -1.0))
         pole = (pole - axis * pole.dot(axis)).normalized()
-        along = (length**2 + a * a - b * b) / (2 * length)
-        elbow = pivot + axis * along + pole * (a * a - along * along) ** 0.5
-        orient(arm, pivot, elbow - pivot, frame)
-        orient(fore, elbow, wrist.location - elbow, frame)
-        rest = Vector((0.038, -0.051, -0.302))
-        sleeve.rotation_mode = "QUATERNION"
-        sleeve.rotation_quaternion = rest.rotation_difference(
-            torso.transposed() @ rot.transposed() @ (elbow - pivot)
-        )
-        sleeve.keyframe_insert("rotation_quaternion", frame=frame)
+        along = (span**2 + upper_length**2 - fore_length**2) / (2 * span)
+        elbow = shoulder + axis * along + pole * (upper_length**2 - along * along) ** 0.5
+
+        upper = lean
+        reach = (upper @ (J["elbow"] - J["shoulder"])).rotation_difference(elbow - shoulder)
+        upper = reach @ upper
+        D["upper"] = moved(J["shoulder"], shoulder, upper)
+        fore = (upper @ (J["wrist"] - J["elbow"])).rotation_difference(palm - elbow) @ upper
+        hand = ((turn_in @ hand_rotation @ cup) @ rest_hand.transposed()).to_quaternion()
+        D["hand"] = moved(J["wrist"], palm, hand)
+        # Share the wrist's twist along the forearm.
+        line = (palm - elbow).normalized()
+        spin = hand @ fore.inverted()
+        if spin.w < 0:
+            spin.negate()
+        twist = 2 * np.arctan2(Vector((spin.x, spin.y, spin.z)).dot(line), spin.w)
+        D["fore"] = moved(J["elbow"], elbow, Quaternion(line, 0.30 * twist) @ fore)
+        D["twist"] = moved(J["elbow"], elbow, Quaternion(line, 0.72 * twist) @ fore)
+
+        # Eyes: the food first, then straight at the bird.
+        watch = (into @ Vector(center)).lerp(into @ camera, alarm)
+        for name in ("eye left", "eye right"):
+            aim = D["head"].inverted() @ watch - J[name]
+            yaw = float(np.clip(np.arctan2(aim.x, -aim.y), -0.55, 0.55))
+            pitch = float(np.clip(np.arctan2(aim.z, np.hypot(aim.x, aim.y)), -0.42, 0.38))
+            D[name] = D["head"] @ about(J[name], Euler((-pitch, 0, yaw)).to_quaternion())
+
+        for name, M in D.items():
+            b = rig.pose.bones[name]
+            still = b.bone.matrix_local
+            basis = still.inverted() @ M @ still
+            place, q, _ = basis.decompose()
+            if name in memory:
+                q.make_compatible(memory[name])
+            memory[name] = q
+            b.location, b.rotation_quaternion = place, q
+            b.keyframe_insert("location", frame=frame)
+            b.keyframe_insert("rotation_quaternion", frame=frame)
+        for mark, p in zip(marks, (shoulder, elbow, palm)):
+            mark.location = into.inverted() @ p
+            mark.keyframe_insert("location", frame=frame)
     return tray
