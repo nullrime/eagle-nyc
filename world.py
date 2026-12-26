@@ -765,19 +765,39 @@ def light(sc):
     world.mist_settings.start = 75.0
     world.mist_settings.depth = 980.0
     world.mist_settings.falloff = "QUADRATIC"
+    grade(sc)
+
+
+def grade(sc, images=None):
+    """Haze and glare. share.py passes in its merged images instead of render layers."""
     sc.use_nodes = True
     comp = sc.node_tree
     comp.nodes.clear()
-    render_layers = comp.nodes.new("CompositorNodeRLayers")
+    if images is None:
+        render_layers = comp.nodes.new("CompositorNodeRLayers")
+        picture, mist = render_layers.outputs["Image"], render_layers.outputs["Mist"]
+    else:
+        source = {}
+        for name, image in images.items():
+            node = comp.nodes.new("CompositorNodeImage")
+            node.image = image
+            source[name] = node.outputs["Image"]
+        denoise = comp.nodes.new("CompositorNodeDenoise")
+        denoise.use_hdr = True
+        denoise.prefilter = "ACCURATE"
+        comp.links.new(source["color"], denoise.inputs["Image"])
+        comp.links.new(source["albedo"], denoise.inputs["Albedo"])
+        comp.links.new(source["normal"], denoise.inputs["Normal"])
+        picture, mist = denoise.outputs["Image"], source["mist"]
     mist_scale = comp.nodes.new("CompositorNodeMath")
     mist_scale.operation = "MULTIPLY"
     mist_scale.inputs[1].default_value = 0.34
-    comp.links.new(render_layers.outputs["Mist"], mist_scale.inputs[0])
+    comp.links.new(mist, mist_scale.inputs[0])
     haze = comp.nodes.new("CompositorNodeMixRGB")
     haze.blend_type = "MIX"
     haze.inputs[2].default_value = (0.42, 0.47, 0.54, 1.0)
     comp.links.new(mist_scale.outputs["Value"], haze.inputs["Fac"])
-    comp.links.new(render_layers.outputs["Image"], haze.inputs[1])
+    comp.links.new(picture, haze.inputs[1])
     glare = comp.nodes.new("CompositorNodeGlare")
     glare.glare_type = "FOG_GLOW"
     glare.quality = "MEDIUM"

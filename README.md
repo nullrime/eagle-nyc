@@ -115,6 +115,27 @@ open output/west57/20s/hd/eagle-nyc.mp4
 
 Repeat the render command to resume. Completed PNGs are kept. To test only the grab at production quality, add `--start 466 --end 495`. The MP4 is assembled after all frames are present. To export a complete HD sequence again, run `bash fly.command export`. If you change the code, data or Blender major/minor version, use a fresh output folder such as `--out take2`.
 
+### Render the full shot in about an hour
+
+```bash
+caffeinate -i bash fly.command render --minutes 60 --device metal
+open output/west57/20s/hd-share/eagle-nyc.mp4
+```
+
+Almost all of the render time goes to path samples, which Cycles discards after every frame. This mode renders each frame with fewer samples, then follows every surface through the four frames before and after it and averages the samples that agree. The camera path and object transforms are exact, so nothing is estimated from the picture. `share.py` holds the method.
+
+It times six short renders first, then picks the sample count that fits the budget. Frames 432–530 get 2.5 times as many samples because they move too fast to share much. The log shows the time left. Repeat the command to resume. Use `--share 32` to set the count yourself. The first run downloads OpenCV into `.deps`.
+
+| 1920 × 1080 crop, frame 334 | Error | Flicker |
+|---|---:|---:|
+| HD preset, up to 96 samples | 10.3 | 4.9 |
+| 32 samples, shared | 10.6 | 2.2 |
+| 16 samples, shared | 12.7 | 2.8 |
+| 10 samples, shared | 14.4 | 3.1 |
+| 16 samples alone | 17.7 | 7.1 |
+
+Error is the RMS difference from two 320-sample references. Flicker is the median change between consecutive frames after following the motion. Both are in thousandths of the display range. The flicker test shared three frames on each side instead of four. In the grab close-up at frame 481, 48 samples with sharing score 9.3 against 7.6 for the HD preset. Sharing holds steadier than the HD preset in motion. A paused frame below 32 samples is slightly softer around thin edges. If the HD preset takes 5 hours, expect 60 minutes to allow roughly 10 samples. These tests ran on a Linux CPU. The mode has not been timed on Metal.
+
 ## Flight timing
 
 | Screen time | Action |

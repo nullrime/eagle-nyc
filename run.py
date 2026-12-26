@@ -55,6 +55,18 @@ p.add_argument(
     help="Optional compute price per hour for a benchmark estimate",
 )
 p.add_argument("--out", type=Path, default=ROOT / "output")
+p.add_argument(
+    "--share",
+    type=int,
+    metavar="SAMPLES",
+    help="Render mode: use this many samples per frame and share them with neighbors",
+)
+p.add_argument(
+    "--minutes",
+    type=float,
+    help="Render mode: like --share, with the sample count chosen to fit this time",
+)
+p.add_argument("--workers", type=int, default=3, help="Merge processes for sharing")
 p.add_argument("--start", type=int, default=1)
 p.add_argument("--end", type=int)
 p.add_argument("--frames", type=int, nargs="+")
@@ -73,6 +85,13 @@ if args.hourly < 0:
     p.error("Hourly price must be nonnegative")
 
 
+sharing = args.share is not None or args.minutes is not None
+if sharing and args.mode != "render":
+    p.error("--share and --minutes need render mode")
+if args.share is not None and args.minutes is not None:
+    p.error("Choose --share or --minutes")
+if any(v is not None and v <= 0 for v in (args.workers, args.share, args.minutes)):
+    p.error("--share, --minutes and --workers must be positive")
 if not 1 <= args.start <= args.end <= FRAMES:
     p.error("Invalid range")
 if args.frames and not all(1 <= n <= FRAMES for n in args.frames):
@@ -106,6 +125,8 @@ w, samples, thresh = spec[preset]
 r.resolution_x = w
 r.resolution_y = w * 9 // 16
 out = args.out.resolve() / "west57" / f"{args.seconds}s" / preset
+if sharing:
+    out = out.with_name(f"{preset}-share")
 out.mkdir(parents=True, exist_ok=True)
 
 
@@ -402,6 +423,22 @@ def main():
         bpy.ops.render.render()
         r.resolution_percentage = 100
         sc.cycles.samples = samples
+    if sharing:
+        import share
+
+        share.render(
+            sc,
+            ids,
+            FRAMES,
+            out,
+            frame,
+            valid,
+            args.share,
+            args.minutes,
+            args.workers,
+            log,
+        )
+        ids = []
     durations = []
     for i in ids:
         path = frame(i)
