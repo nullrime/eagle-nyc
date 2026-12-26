@@ -6,6 +6,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 from flight import FPS, DURATION, mixdown
+from compat import channels
 
 GATE_FRAMES = [334, 404, 431, 461, 481, 484]
 GATE_PRESETS = {"street": GATE_FRAMES, "city": [35, 190, 265, 334, 461, 540]}
@@ -182,13 +183,12 @@ def init():
         for i, duration in [(435, 0.385), (460, 0.10), (490, 0.10), (518, 0.385)]:
             r.motion_blur_shutter = duration
             r.keyframe_insert("motion_blur_shutter", frame=i)
-        if sc.animation_data and sc.animation_data.action:
-            for fc in sc.animation_data.action.fcurves:
-                if fc.data_path == "render.motion_blur_shutter":
-                    for kp in fc.keyframe_points:
-                        kp.interpolation = "BEZIER"
-                        kp.handle_left_type = "AUTO_CLAMPED"
-                        kp.handle_right_type = "AUTO_CLAMPED"
+        for fc in channels(sc):
+            if fc.data_path == "render.motion_blur_shutter":
+                for kp in fc.keyframe_points:
+                    kp.interpolation = "BEZIER"
+                    kp.handle_left_type = "AUTO_CLAMPED"
+                    kp.handle_right_type = "AUTO_CLAMPED"
     r.image_settings.file_format = "PNG"
     r.image_settings.color_mode = "RGB"
     r.image_settings.color_depth = (
@@ -254,12 +254,15 @@ def export():
         clip.elements.append(frame(i).name)
     clip.frame_final_duration = len(playback)
     strips.new_sound("Wind", str(wav), 2, 1)
+    # Blender 5 takes a strip length where 4.x takes an end frame.
+    parameters = strips.bl_rna.functions["new_effect"].parameters
+    ends = {"length": 4 * r.fps} if "length" in parameters else {"frame_end": len(playback) + 1}
     credit = strips.new_effect(
         name="Map attribution",
         type="TEXT",
         channel=3,
         frame_start=len(playback) - 4 * r.fps + 1,
-        frame_end=len(playback) + 1,
+        **ends,
     )
     credit.text = (
         "© OpenStreetMap contributors · openstreetmap.org/copyright · NYC Open Data\n"

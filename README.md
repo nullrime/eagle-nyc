@@ -61,7 +61,7 @@ The original scan had both hands in pockets. The new elbow and wrist follow the 
 
 ## Try it locally on an Apple Silicon Mac
 
-Install the Apple Silicon build of [Blender](https://www.blender.org/download/). The scripts use Blender’s Python and the data in this repository. No API key, add-on or cloud account is required. The CPU test used Blender 4.3.2 on Linux. Metal performance depends on your Mac.
+Install the Apple Silicon build of [Blender](https://www.blender.org/download/). The scripts use Blender’s Python and the data in this repository. No API key, add-on or cloud account is required. CPU tests on Linux cover Blender 4.3 and 5.3. Metal performance depends on your Mac.
 
 From the extracted repository folder in Terminal, run the geometry checks first. The second command renders the fast 6 fps version. If you have output from a previous build, choose a new folder with `--out`.
 

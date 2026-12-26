@@ -5,6 +5,7 @@ from math import ceil, cos, hypot, pi, radians, sin, tau
 import numpy as np
 from mathutils import Vector, Matrix
 from vendor.bl import mesh, obj, material, NT
+from compat import finishing
 from timing import physical
 from flight import pose, FPS, FOOD, wing_motion
 
@@ -718,14 +719,16 @@ def light(sc):
     n = NT(world.node_tree)
     sky = n.n("ShaderNodeTexSky")
     types = sky.bl_rna.properties["sky_type"].enum_items.keys()
-    for choice in ["MULTIPLE_SCATTERING", "NISHITA", "SINGLE_SCATTERING"]:
+    # Blender 5 renamed NISHITA to SINGLE_SCATTERING. Its new default sky is brighter.
+    for choice in ["NISHITA", "SINGLE_SCATTERING", "MULTIPLE_SCATTERING"]:
         if choice in types:
             sky.sky_type = choice
             break
     sky.sun_elevation = radians(12.5)
     sky.sun_rotation = radians(119)
     sky.sun_disc = False
-    sky.dust_density = 2.2
+    haze_density = "dust_density" if hasattr(sky, "dust_density") else "aerosol_density"
+    setattr(sky, haze_density, 2.2)
     if hasattr(sky, "ozone_density"):
         sky.ozone_density = 1.6
     # Add a visible solar disc to the environment, and illuminate with one finite sun.
@@ -782,28 +785,7 @@ def light(sc):
     world.mist_settings.start = 75.0
     world.mist_settings.depth = 980.0
     world.mist_settings.falloff = "QUADRATIC"
-    sc.use_nodes = True
-    comp = sc.node_tree
-    comp.nodes.clear()
-    render_layers = comp.nodes.new("CompositorNodeRLayers")
-    mist_scale = comp.nodes.new("CompositorNodeMath")
-    mist_scale.operation = "MULTIPLY"
-    mist_scale.inputs[1].default_value = 0.34
-    comp.links.new(render_layers.outputs["Mist"], mist_scale.inputs[0])
-    haze = comp.nodes.new("CompositorNodeMixRGB")
-    haze.blend_type = "MIX"
-    haze.inputs[2].default_value = (0.42, 0.47, 0.54, 1.0)
-    comp.links.new(mist_scale.outputs["Value"], haze.inputs["Fac"])
-    comp.links.new(render_layers.outputs["Image"], haze.inputs[1])
-    glare = comp.nodes.new("CompositorNodeGlare")
-    glare.glare_type = "FOG_GLOW"
-    glare.quality = "MEDIUM"
-    glare.threshold = 2.0
-    glare.size = 7
-    glare.mix = -0.78
-    composite = comp.nodes.new("CompositorNodeComposite")
-    comp.links.new(haze.outputs["Image"], glare.inputs["Image"])
-    comp.links.new(glare.outputs["Image"], composite.inputs["Image"])
+    finishing(sc, 0.34, (0.42, 0.47, 0.54, 1.0))
 
 
 def eagle(sc):

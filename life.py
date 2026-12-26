@@ -7,6 +7,7 @@ import street as S
 import world as W
 from world import Batch, solid
 from vendor.bl import mesh, obj, material
+from compat import channels
 from action import GROUND, orb, tube, node, finish
 from flock import birds, MODELS, GONE
 from timing import FPS, physical, screen
@@ -21,7 +22,7 @@ def curves(o, path, frames, values):
     values = np.asarray(values, float).reshape(len(frames), -1)
     setattr(o, path, tuple(values[0]))
     o.keyframe_insert(path, frame=float(frames[0]))
-    for c in o.animation_data.action.fcurves:
+    for c in channels(o):
         if c.data_path != path:
             continue
         c.keyframe_points.add(len(frames) - 1)
