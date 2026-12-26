@@ -58,7 +58,7 @@ The scans add stains, cracks and relief to the procedural materials, which still
 
 ## Portrait
 
-Save the [MakeHuman base mesh](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj) as `base.obj` when rebuilding. Its header records its [CC0 release](https://creativecommons.org/publicdomain/zero/1.0/) by Data Collection AB, Joel Palmius and Jonas Hauquier in 2020. The distributed `portrait.json.gz` contains only the head crop. This crop belongs to the earlier procedural character study.
+Save the [MakeHuman base mesh](https://github.com/makehumancommunity/makehuman/blob/master/makehuman/data/3dobjs/base.obj) as `base.obj` when rebuilding. Its header records its [CC0 release](https://creativecommons.org/publicdomain/zero/1.0/) by Data Collection AB, Joel Palmius and Jonas Hauquier in 2020. The distributed `portrait.json.gz` contains only the head crop. This crop belongs to the earlier procedural character study. The background pedestrians now use it too, with modeled eyes, hair, hats and lip color.
 
 ## West 57th Street detail
 

@@ -176,6 +176,13 @@ def finish(n, mode, p, c):
             n.rng(dry, 0.0, 1.0, 0.08, 0.82),
             n.bump(h, 0.0056, 0.68),
         )
+    if mode == "cloth":
+        # Woven wool: soft hanging folds, a fine weave and a little uneven wear.
+        folds = n.noise(n.scl(p, (1, 1, 0.34)), 7.5, 3, 0.5)
+        weave = noise(620, 2)
+        tone = n.m("MULTIPLY_ADD", weave, 0.55, n.m("MULTIPLY", noise(9, 4), 0.45))
+        h = n.m("MULTIPLY_ADD", folds, 1.0, n.m("MULTIPLY", weave, 0.035))
+        return n.hsv((*c, 1), v=n.rng(tone, 0.25, 0.75, 0.68, 1.30)), 0.88, n.bump(h, 0.030, 0.62)
     if mode == "knit":
         az = n.m("ARCTAN2", n.m("SUBTRACT", v, 0.016), n.m("SUBTRACT", u, 0.009))
         ribs = n.m("SINE", n.m("MULTIPLY", az, 112))

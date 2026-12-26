@@ -1,6 +1,7 @@
 """Street life, signs, vehicle animation and practical lights."""
 
 import bpy, math, random
+import numpy as np
 from math import sin, cos, pi, tau
 from mathutils import Vector
 import street as S
@@ -33,6 +34,54 @@ def illuminate():
     # (prevents any horizontal area-light plane cutoff across building facades).
     for y in range(95, 1390, 95):
         light((274, y, 225), (274, y, 15), 16000, 68, (0.76, 0.84, 0.96))
+
+
+def face(g, style, skin, hair, hat, x, y, z):
+    """Fit the CC0 MakeHuman head to a pedestrian. The source is in decimetres, facing +Z."""
+    import blocks
+
+    points, quads = blocks.layer("portrait")
+    v = np.array(points)
+    quads = np.array(quads)
+    side, height, depth = v.T.copy()
+    # Hairline from the nape, over the ears, to the forehead.
+    line = np.interp(depth, [-0.4, 0.35, 0.6, 0.95, 1.4], [6.6, 6.75, 7.42, 7.6, 7.95])
+    ear = (np.abs(side) > 0.72) & (height < 7.5) & (depth > 0.3)
+    covered = (height > line) & ~ear
+    out = v - (0, 7.3, 0.6)
+    out /= np.linalg.norm(out, axis=1, keepdims=True)
+    lift = covered * (0.075 + 0.030 * np.sin(23 * side + 9 * depth) * np.sin(17 * depth + style))
+    if hat is not None:
+        # A ribbed knit cap pulled down over the hair.
+        capped = height > np.interp(depth, [-0.4, 1.5], [7.10, 7.66])
+        ribs = 0.012 * np.sin(np.arctan2(side, depth - 0.6) * 44)
+        lift = np.where(capped, 0.15 + ribs, lift)
+    v = v + out * lift[:, None]
+    wide = 0.093 + 0.007 * sin(style * 2.3)
+    tall = 0.096 + 0.003 * cos(style * 1.7)
+    world = np.column_stack(
+        [x + v[:, 0] * wide, y - 0.045 - (v[:, 2] - 0.65) * 0.095, z + 1.706 + (v[:, 1] - 8.49) * tall]
+    )
+    sx, sy, sz = (np.stack([side, height, depth], 1)[quads].mean(1)).T
+    mats = np.full(len(quads), skin)
+    mats[(np.abs(sx) < 0.25) & (sy > 6.52) & (sy < 6.80) & (sz > 1.42)] = lips[skin]
+    brow = 7.47 + 0.05 * np.sin((np.abs(sx) - 0.12) * 7)
+    mats[(np.abs(sx) > 0.13) & (np.abs(sx) < 0.50) & (np.abs(sy - brow) < 0.042) & (sz > 1.1)] = hair
+    mats[covered[quads].all(1)] = hair
+    if hat is not None:
+        mats[capped[quads].all(1)] = hat
+    start = len(g.v)
+    g.v.extend(map(tuple, world.tolist()))
+    g.f.extend(map(tuple, (quads + start).tolist()))
+    g.m.extend(mats.tolist())
+    for k in (-1, 1):
+        for m, forward, r in ((eye_white, 1.265, 0.128), (iris, 1.349, 0.056)):
+            at = (
+                x + k * 0.315 * wide,
+                y - 0.045 - (forward - 0.65) * 0.095,
+                z + 1.706 + (7.285 - 8.49) * tall,
+            )
+            orb(g, m, at, (r * 0.095,) * 3, 10)
 
 
 def pedestrian(style, walking=False):
@@ -80,19 +129,13 @@ def pedestrian(style, walking=False):
         [(lean * 0.5, -0.017, 1.423), (hx, -0.042 + head_dy, 1.56 + head_dz)],
         [0.062, 0.052],
     )
-    orb(g, skin, (hx, -0.048 + head_dy, 1.596 + head_dz), (0.078, 0.096, 0.112), 14)
-    orb(g, skin, (hx, -0.074 + head_dy, 1.551 + head_dz), (0.056, 0.070, 0.070), 12)
-    orb(g, hair, (hx, -0.016 + head_dy, 1.644 + head_dz), (0.086, 0.104, 0.092), 14)
-    orb(g, skin, (hx + head_dx * 0.35, -0.144 + head_dy, 1.579 + head_dz), (0.013, 0.016, 0.016), 8)
-    for k in (-1, 1):
-        orb(g, hair, (hx + k * 0.032, -0.138 + head_dy, 1.604 + head_dz), (0.014, 0.005, 0.005), 8)
+    face(g, style, skin, hair, scarf if style % 3 else None, hx, head_dy, head_dz)
     if style % 3:
-        orb(g, scarf, (hx, -0.032 + head_dy, 1.685 + head_dz), (0.092, 0.114, 0.066), 14)
         orb(g, scarf, (lean * 0.5, -0.028, 1.462), (0.116, 0.110, 0.046), 14)
     else:
         # Layered hair fall behind shoulders (softer silhouette for style 9 by BACH poster)
-        orb(g, hair, (hx, 0.038 + head_dy, 1.545 + head_dz), (0.094, 0.062, 0.128), 14)
-        orb(g, hair, (hx - 0.022, 0.055 + head_dy, 1.468 + head_dz), (0.072, 0.052, 0.088), 12)
+        orb(g, hair, (hx, 0.040 + head_dy, 1.560 + head_dz), (0.084, 0.052, 0.118), 14)
+        orb(g, hair, (hx - 0.012, 0.062 + head_dy, 1.468 + head_dz), (0.070, 0.040, 0.082), 12)
         orb(g, scarf, (lean * 0.5, -0.024, 1.468), (0.108, 0.102, 0.036), 14)
     tube(
         g,
@@ -200,7 +243,7 @@ def pedestrian(style, walking=False):
                 (k * 0.119, -s, 0.142),
                 (k * 0.119, -s, 0.08),
             ],
-            [0.09, 0.087, 0.065, 0.067, 0.067, 0.052, 0.057],
+            [0.066, 0.076, 0.066, 0.067, 0.067, 0.052, 0.057],
             12,
         )
         orb(g, W.black, (k * 0.117, -s - 0.058, 0.059), (0.057, 0.133, 0.056), 10)
@@ -224,6 +267,7 @@ def pedestrian(style, walking=False):
 
 def crowd():
     global tones, coat_mats, scarf_mats, hair_mats, trouser_mats, pack_mat, strap_mat
+    global lips, eye_white, iris
     tones = [
         solid("Portrait " + str(i), c, 0.58, mode="skin")
         for i, c in enumerate(
@@ -235,8 +279,16 @@ def crowd():
             ]
         )
     ]
+    lips = {
+        m: solid(f"Portrait lips {i}", c, 0.42)
+        for i, (m, c) in enumerate(
+            zip(tones, [(0.33, 0.092, 0.060), (0.135, 0.040, 0.031), (0.44, 0.150, 0.115), (0.21, 0.066, 0.048)])
+        )
+    }
+    eye_white = solid("Portrait eye", (0.55, 0.52, 0.48), 0.16)
+    iris = solid("Portrait iris", (0.022, 0.013, 0.009), 0.10)
     coat_mats = [
-        solid("Crowd coat " + str(i), c, r, mode="knit")
+        solid("Crowd coat " + str(i), c, r, mode="cloth")
         for i, (c, r) in enumerate(
             [
                 ((0.028, 0.030, 0.036), 0.86),
@@ -278,7 +330,7 @@ def crowd():
         )
     ]
     trouser_mats = [
-        solid("Crowd wool " + str(i), c, 0.87, mode="knit")
+        solid("Crowd wool " + str(i), c, 0.87, mode="cloth")
         for i, c in enumerate(
             [
                 (0.026, 0.028, 0.034),
@@ -460,6 +512,9 @@ def _avenue_wall_edges():
         for i, (x2, y2) in enumerate(ring):
             x1, y1 = ring[i - 1]
             if min(y1, y2) > 1430 or max(y1, y2) < 30:
+                continue
+            # _wall_x_at only accepts walls within 27 m of the avenue's centerline.
+            if max(x1, x2) < S.mid(30) - 27 or min(x1, x2) > S.mid(1430) + 27:
                 continue
             edges.append((x1, y1, x2, y2))
     return edges
@@ -685,8 +740,13 @@ def shops():
                         (front1, ay1, fascia_h - 0.60),
                         (front0, ay0, fascia_h - 0.60),
                     )
-                # Warm under-awning lintel downlight strip
-                g.box(S.warm, px(-0.14) - k * 0.45, y, 18.42, 0.04, width * 0.82, 0.035)
+                # Shaded downlights below the awning
+                lamps = max(3, int(width / 2.2))
+                for j in range(lamps):
+                    ly = y + width * 0.76 * ((j + 0.5) / lamps - 0.5)
+                    lx = px(-0.14, ly) - k * 0.45
+                    g.box(bronze, lx, ly, 18.445, 0.13, 0.30, 0.05)
+                    g.box(S.warm, lx, ly, 18.415, 0.08, 0.22, 0.012)
                 # Real 7th Ave street address plaque above entrance + clean tenant fascia lettering
                 wall_box(bronze, -0.24, door_y, 18.12, 0.06, 0.72, 0.30)
                 S.text(

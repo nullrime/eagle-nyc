@@ -274,6 +274,23 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
                 "Distance": 0.027 if mode != "plume" else 0.00065,
             },
         )
+    if mode == "lawn":
+        # Uneven late-autumn turf, worn patches and scattered leaves.
+        patches = noise(0.11, d=5)
+        turf = n.mix(n.rng(patches, 0.36, 0.64), (*(i * 0.62 for i in c), 1), (*(i * 1.25 for i in c), 1))
+        turf = n.mix(n.rng(noise(0.35, d=5), 0.58, 0.74, 0, 0.55, True), turf, (0.115, 0.092, 0.050, 1))
+        turf = n.hsv(turf, v=n.rng(noise(31, d=3), 0.25, 0.75, 0.68, 1.34))
+        cell = n.n("ShaderNodeTexVoronoi", {"Vector": vec, "Scale": 4.6})
+        toss = n.n("ShaderNodeSeparateColor", {0: cell.outputs["Color"]}).outputs
+        drift = n.rng(noise(0.16, d=4), 0.40, 0.66, 0.03, 0.55, True)
+        fallen = n.m(
+            "MULTIPLY",
+            n.m("LESS_THAN", toss[0], drift),
+            n.m("LESS_THAN", cell.outputs["Distance"], n.rng(toss[1], 0, 1, 0.24, 0.50)),
+        )
+        leaf = n.mix(toss[2], (0.150, 0.062, 0.018, 1), (0.300, 0.190, 0.035, 1))
+        base = n.mix(fallen, turf, leaf)
+        normal = n.bump(noise(48, d=3), 0.02, 0.5)
     if mode == "wet":
         puddle_noise = noise(0.28, d=6)
         puddle_mask = n.rng(puddle_noise, 0.42, 0.54, 1.0, 0.0, True)
@@ -325,7 +342,7 @@ def solid(name, c, rough=0.6, metal=0, mode="", emit=0):
             },
         )
         base = n.mix(f, (0.002, 0.013, 0.027, 1), (0.017, 0.077, 0.089, 1))
-    if mode in {"roll", "grilled", "paper", "knit", "walk", "brick"}:
+    if mode in {"roll", "grilled", "paper", "knit", "cloth", "walk", "brick"}:
         from surfaces import finish
 
         base, rough, normal = finish(n, mode, vec, c)
@@ -1033,7 +1050,7 @@ def landscape():
     from collections import defaultdict
 
     g = Batch()
-    grass = solid("Meadow", (0.108, 0.177, 0.039), mode="stone")
+    grass = solid("Meadow", (0.082, 0.108, 0.034), 0.85, mode="lawn")
     gravel = solid("Footpaths", (0.39, 0.293, 0.177))
     g.box(concrete, 0, 0, 7.36, 5700, 6900, 14.7)
     park = [(-320, 28), (500, 23), (487, -1550), (-335, -1550)]
@@ -1048,6 +1065,7 @@ def landscape():
         polygon(g, grass if kind == "lawn" else gravel, [r], 14.79)
         excluded.append(r)
     roads = defaultdict(list)
+    layer_step = 0
     for kind, r in layer("osm-roads") + layer("osm-south"):
         width = {
             "primary": 20,
@@ -1072,9 +1090,11 @@ def landscape():
                 continue
             a = (v - y) / d * width / 2
             b = (x - u) / d * width / 2
-            z = 14.82 if width > 4 else 14.81
+            # Overlapping pieces at one height render black. Step each one slightly.
+            layer_step = (layer_step + 1) % 11
+            z = (14.82 if width > 4 else 14.80) + 0.0009 * layer_step
             g.face(
-                asphalt if width > 4 else gravel,
+                asphalt if width > 4 and kind != "pedestrian" else gravel,
                 (x - a, y - b, z),
                 (x + a, y + b, z),
                 (u + a, v + b, z),
@@ -1100,51 +1120,11 @@ def landscape():
                 B = y + (v - y) * f
                 roads[int(A // 20), int(B // 20)].append((A, B, width / 2))
     g.done("Park paths • NYC hydrography")
-    # A reusable stand of branching trees with lobed canopies and leaf clusters.
-    leaves = [
-        solid("Canopy " + str(i), c, mode="stone")
-        for i, c in enumerate(
-            [
-                (0.051, 0.105, 0.017),
-                (0.11, 0.18, 0.027),
-                (0.234, 0.322, 0.07),
-                (0.45, 0.235, 0.026),
-                (0.34, 0.089, 0.013),
-                (0.55, 0.35, 0.035),
-                (0.064, 0.142, 0.037),
-            ]
-        )
-    ]
-    prototypes = []
-    for j in range(10):
-        palette0 = leaves[j % 7]
-        g.rod(wood, (0, 0, 0), (0, 0, 8), 0.32, 7, 0.13)
-        for k in range(13):
-            angle = k * 2.399
-            r = (1 - k / 14) * 4.1
-            X, Y, Z = r * cos(angle), r * sin(angle), 7 + 0.46 * k + U(-1, 1)
-            g.rod(wood, (0, 0, 3 + k * 0.32), (X, Y, Z), 0.135, 5, 0.048)
-            for sub in range(5):
-                x, y, z = X + U(-1, 1), Y + U(-1, 1), Z + U(-1, 1)
-                R = U(0.93, 1.96)
-                mat = palette0 if sub else pick(leaves[:3])
-                last = None
-                for tr in range(5):
-                    a = pi * (tr / 4 - 0.5)
-                    ring = [
-                        (
-                            x + R * cos(a) * cos(b) * U(0.8, 1.16),
-                            y + R * cos(a) * sin(b) * U(0.8, 1.16),
-                            z + R * sin(a) * U(0.86, 1.17),
-                        )
-                        for b in [tau * i / 6 for i in range(6)]
-                    ]
-                    if last:
-                        g.loft(mat, last, ring)
-                    last = ring
-        old = g.done("Park tree")
-        prototypes.append(old.data)
-        bpy.data.objects.remove(old, do_unlink=True)
+    # A reusable stand of trees with separate leaves. See foliage.py.
+    import foliage
+
+    bark = solid("Bark", (0.085, 0.066, 0.050), 0.88, mode="stone")
+    prototypes = foliage.prototypes(g, bark)
     locs = []
     scales = []
     for x, y, dbh in layer("trees"):
@@ -1180,6 +1160,7 @@ def landscape():
         scales,
         [rng.randrange(len(prototypes)) for _ in locs],
     )
+    foliage.litter(locs, scales, lambda x, y: y > 21 or 250 < x < 294 and y > 2)
 
 
 def build(sc):

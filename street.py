@@ -427,8 +427,9 @@ def carnegie():
                 (26.3, 3.28, 1.56),
                 (32.5, 2.7, 1.36),
             ]:
-                # Recessed window glass sits deeper inside the masonry reveal
-                glass_y = -0.04 if z > 0 else -0.13
+                # The brick face is at -0.09. Keep the glass just in front of it, behind
+                # the stone reveal, or the wall hides the window.
+                glass_y = -0.13
                 g.box(W.glass, x, glass_y, z + h / 2, r * 2, 0.09, h)
                 # Deep terracotta sill below upper-story windows
                 if z > 0:

@@ -198,7 +198,9 @@ def init():
     )
     r.image_settings.compression = 18
     sc.view_settings.view_transform = "AgX"
-    sc.view_settings.exposure = -0.25
+    # Open the shadows between the buildings. The sky still holds its detail.
+    sc.view_settings.exposure = 0.45
+    sc.view_settings.gamma = 1.1
     try:
         sc.view_settings.look = "AgX - Medium High Contrast"
     except TypeError:
@@ -270,6 +272,7 @@ def export():
     sc.view_settings.view_transform = "Standard"
     sc.view_settings.look = "None"
     sc.view_settings.exposure = 0
+    sc.view_settings.gamma = 1
     r.use_sequencer = True
     if hasattr(r.image_settings, "media_type"):
         r.image_settings.media_type = "VIDEO"

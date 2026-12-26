@@ -57,7 +57,7 @@ bash fly.command render --quality hd --frames 461 481 484 --out first-bite
 
 The shirt, face and jeans come from [Sig Piccolo Low Def](https://sketchfab.com/3d-models/sig-piccolo-low-def-0e27fc9592af46f6b82d2ce7255ef1d8) by [De Artis Digitale](https://sketchfab.com/ironivan), adapted under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). See [source and changes](DATA.md#customer-scan).
 
-The original scan had both hands in pockets. The new elbow and wrist follow the tray using a two-bone arm rig. The lift, late glance, jaw movement and recoil are hand-animated. The pupil and eyelid shading follows the face as it deforms. A ribbed cap and eyeglass frames follow the head. Facial detail is limited by the scan’s single 1024 × 1024 texture. The [earlier character study](customer.jpg) compares the original model and the scan under the same lighting. Background pedestrians still use simplified geometry.
+The original scan had both hands in pockets. The new elbow and wrist follow the tray using a two-bone arm rig. The lift, late glance, jaw movement and recoil are hand-animated. The pupil and eyelid shading follows the face as it deforms. A ribbed cap and eyeglass frames follow the head. Facial detail is limited by the scan’s single 1024 × 1024 texture. The [earlier character study](customer.jpg) compares the original model and the scan under the same lighting. Background pedestrians share one CC0 [MakeHuman head](DATA.md#portrait) on simplified bodies.
 
 ## Try it locally on an Apple Silicon Mac
 
@@ -137,6 +137,10 @@ The [Alaska Department of Fish and Game](https://www.adfg.alaska.gov/index.cfm?a
 The avenue has four moving lanes. Taxis, sedans and crossovers run at 5.75–8.35 m/s (21–30 km/h). Each pair of wheels rotates by the distance traveled divided by the rolling radius of 0.34 m. The car bodies, wheels and camera share the same playback ramp. The cars on the cross streets wait at the lights. These are modeled vehicles on fixed paths. They have no suspension or driver simulation.
 
 `bash fly.command verify` checks the approach, the hand and talons, then evaluates both axles of the nearest moving taxi at every frame from 421 to 541. The test compares wheel travel with road distance and checks that the car follows the scene clock. It also checks the camera against moving car bounds from frames 361–570 and tests the animated wings for intersections near the West 57th Street signal and the cart.
+
+### Central Park and the grade
+
+The trees in `foliage.py` have about 26,000 separate leaves each, with light passing through them. Ten tree shapes and seven autumn palettes are reused across the park. The grade opens the shadows on the avenue by 0.7 stops with a gamma of 1.1. Earlier renders in this README use the darker grade and the older trees.
 
 ### Scanned pavement
 
