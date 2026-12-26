@@ -742,11 +742,12 @@ def shops():
                     )
                 # Shaded downlights below the awning
                 lamps = max(3, int(width / 2.2))
+                lz = min(18.445, fascia_h - 0.22)  # clear of the sloping fabric
                 for j in range(lamps):
                     ly = y + width * 0.76 * ((j + 0.5) / lamps - 0.5)
                     lx = px(-0.14, ly) - k * 0.45
-                    g.box(bronze, lx, ly, 18.445, 0.13, 0.30, 0.05)
-                    g.box(S.warm, lx, ly, 18.415, 0.08, 0.22, 0.012)
+                    g.box(bronze, lx, ly, lz, 0.13, 0.30, 0.05)
+                    g.box(S.warm, lx, ly, lz - 0.03, 0.08, 0.22, 0.012)
                 # Real 7th Ave street address plaque above entrance + clean tenant fascia lettering
                 wall_box(bronze, -0.24, door_y, 18.12, 0.06, 0.72, 0.30)
                 S.text(
